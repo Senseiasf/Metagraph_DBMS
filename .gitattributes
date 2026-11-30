@@ -1,0 +1,11 @@
+# Во всём репозитории: UTF-8, конец строки LF (команда работает в WSL и Windows).
+* text=auto eol=lf
+
+# Двоичные файлы
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
