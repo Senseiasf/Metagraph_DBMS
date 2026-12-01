@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>MetaQuery_Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MetaQuery.Core/MetaQuery.Core.fsproj" />
+    <ProjectReference Include="../MetaQuery.Syntax/MetaQuery.Syntax.fsproj" />
+    <ProjectReference Include="../MetaQuery.Semantics/MetaQuery.Semantics.fsproj" />
+    <ProjectReference Include="../MetaQuery.Execution/MetaQuery.Execution.fsproj" />
+    <ProjectReference Include="../MetaQuery.Storage.InMemory/MetaQuery.Storage.InMemory.fsproj" />
+    <ProjectReference Include="../MetaQuery.Storage.Metagraph/MetaQuery.Storage.Metagraph.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="ApplicationPlaceholder.fs" />
+  </ItemGroup>
+</Project>
