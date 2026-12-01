@@ -1,0 +1,3 @@
+(: outer (: inner :)
+for $s in elements("Student")
+return { id: $s.Id }
