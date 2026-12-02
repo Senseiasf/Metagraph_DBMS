@@ -15,6 +15,7 @@
     <ProjectReference Include="../../src/MetaQuery.Syntax/MetaQuery.Syntax.fsproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Tests.fs" />
+    <Compile Include="LexerTests.fs" />
+    <Compile Include="ParserTests.fs" />
   </ItemGroup>
 </Project>
