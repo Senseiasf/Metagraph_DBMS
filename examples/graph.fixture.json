@@ -1,0 +1,372 @@
+{
+  "elements": [
+    {
+      "id": "dep-1",
+      "type": "Department",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "ИУ5"
+        }
+      }
+    },
+    {
+      "id": "dep-2",
+      "type": "Department",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "ИУ9"
+        }
+      }
+    },
+    {
+      "id": "s-1",
+      "type": "Student",
+      "parentId": "dep-1",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Иванов"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 2
+        },
+        "Rating": {
+          "type": "decimal",
+          "value": 4.5
+        }
+      }
+    },
+    {
+      "id": "s-2",
+      "type": "Student",
+      "parentId": "dep-1",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Петров"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 1
+        },
+        "Rating": {
+          "type": "decimal",
+          "value": 4.1
+        }
+      }
+    },
+    {
+      "id": "s-3",
+      "type": "Student",
+      "parentId": "dep-1",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Сидорова"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 3
+        },
+        "Rating": {
+          "type": "decimal",
+          "value": 4.8
+        }
+      }
+    },
+    {
+      "id": "s-4",
+      "type": "Student",
+      "parentId": "dep-2",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Кузнецова"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 2
+        },
+        "Rating": {
+          "type": "decimal",
+          "value": 4.7
+        }
+      }
+    },
+    {
+      "id": "s-5",
+      "type": "Student",
+      "parentId": "dep-2",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Смирнов"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 4
+        }
+      }
+    },
+    {
+      "id": "s-6",
+      "type": "Student",
+      "parentId": "dep-2",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Орлова"
+        },
+        "Course": {
+          "type": "integer",
+          "value": 1
+        },
+        "Rating": {
+          "type": "decimal",
+          "value": 4.2
+        }
+      }
+    },
+    {
+      "id": "d-1",
+      "type": "Discipline",
+      "properties": {
+        "Code": {
+          "type": "string",
+          "value": "CS101"
+        },
+        "Name": {
+          "type": "string",
+          "value": "Алгоритмы"
+        }
+      }
+    },
+    {
+      "id": "d-2",
+      "type": "Discipline",
+      "properties": {
+        "Code": {
+          "type": "string",
+          "value": "MA101"
+        },
+        "Name": {
+          "type": "string",
+          "value": "Математика"
+        }
+      }
+    },
+    {
+      "id": "d-3",
+      "type": "Discipline",
+      "properties": {
+        "Code": {
+          "type": "string",
+          "value": "DB101"
+        },
+        "Name": {
+          "type": "string",
+          "value": "Базы данных"
+        }
+      }
+    },
+    {
+      "id": "c-1",
+      "type": "Computer",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Сервер ИУ5"
+        },
+        "Op": {
+          "type": "string",
+          "value": "Linux"
+        },
+        "Hdd": {
+          "type": "decimal",
+          "value": 1000
+        },
+        "Server": {
+          "type": "boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "c-2",
+      "type": "Computer",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Рабочая станция ИУ5"
+        },
+        "Op": {
+          "type": "string",
+          "value": "Windows"
+        },
+        "Hdd": {
+          "type": "decimal",
+          "value": 512
+        },
+        "Server": {
+          "type": "boolean",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "c-3",
+      "type": "Computer",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Сервер ИУ9"
+        },
+        "Op": {
+          "type": "string",
+          "value": "Linux"
+        },
+        "Hdd": {
+          "type": "decimal",
+          "value": 2000
+        },
+        "Server": {
+          "type": "boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "p-1",
+      "type": "Processor",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "Intel Xeon"
+        }
+      }
+    },
+    {
+      "id": "p-2",
+      "type": "Processor",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "AMD Ryzen"
+        }
+      }
+    },
+    {
+      "id": "u-1",
+      "type": "Upgrade",
+      "parentId": "c-1",
+      "properties": {
+        "Date": {
+          "type": "dateTime",
+          "value": "2026-01-15T00:00:00+03:00"
+        },
+        "Description": {
+          "type": "string",
+          "value": "Обновление ОС"
+        }
+      }
+    },
+    {
+      "id": "u-2",
+      "type": "Upgrade",
+      "parentId": "c-2",
+      "properties": {
+        "Date": {
+          "type": "dateTime",
+          "value": "2026-02-20T00:00:00+03:00"
+        },
+        "Description": {
+          "type": "string",
+          "value": "Расширение памяти"
+        }
+      }
+    },
+    {
+      "id": "u-3",
+      "type": "Upgrade",
+      "parentId": "c-3",
+      "properties": {
+        "Date": {
+          "type": "dateTime",
+          "value": "2026-03-10T00:00:00+03:00"
+        },
+        "Description": {
+          "type": "string",
+          "value": "Замена диска"
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "r-1",
+      "type": "ENROLLED_IN",
+      "from": "s-1",
+      "to": "d-1",
+      "properties": {}
+    },
+    {
+      "id": "r-2",
+      "type": "ENROLLED_IN",
+      "from": "s-2",
+      "to": "d-2",
+      "properties": {}
+    },
+    {
+      "id": "r-3",
+      "type": "ENROLLED_IN",
+      "from": "s-3",
+      "to": "d-1",
+      "properties": {}
+    },
+    {
+      "id": "r-4",
+      "type": "ENROLLED_IN",
+      "from": "s-4",
+      "to": "d-1",
+      "properties": {}
+    },
+    {
+      "id": "r-5",
+      "type": "ENROLLED_IN",
+      "from": "s-5",
+      "to": "d-3",
+      "properties": {}
+    },
+    {
+      "id": "r-6",
+      "type": "ENROLLED_IN",
+      "from": "s-6",
+      "to": "d-2",
+      "properties": {}
+    },
+    {
+      "id": "r-7",
+      "type": "USES_PROCESSOR",
+      "from": "c-1",
+      "to": "p-1",
+      "properties": {}
+    },
+    {
+      "id": "r-8",
+      "type": "USES_PROCESSOR",
+      "from": "c-2",
+      "to": "p-2",
+      "properties": {}
+    },
+    {
+      "id": "r-9",
+      "type": "USES_PROCESSOR",
+      "from": "c-3",
+      "to": "p-1",
+      "properties": {}
+    }
+  ]
+}

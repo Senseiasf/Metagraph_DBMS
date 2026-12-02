@@ -1,0 +1,4 @@
+declare variable $course external;
+for $s in elements("Student")
+where $s.Course = $course
+return { id: $s.Id, name: $s.Name }

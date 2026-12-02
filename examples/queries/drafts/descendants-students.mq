@@ -1,0 +1,4 @@
+for $dep in elements("Department")
+for $s in descendants($dep, "Student")
+order by $s.Name ascending
+return { department: $dep.Name, student: $s.Name }

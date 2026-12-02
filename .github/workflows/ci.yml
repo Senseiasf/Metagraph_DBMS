@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore MetaQuery.sln
+      - run: dotnet build MetaQuery.sln --configuration Release --no-restore -m:1
+      - run: dotnet test MetaQuery.sln --configuration Release --no-build -m:1
+      - run: dotnet format MetaQuery.sln --verify-no-changes

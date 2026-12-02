@@ -1,0 +1,4 @@
+for $s in elements("Student")
+let $name := $s.Name
+for $n in neighbors($name, out)
+return { id: $n.Id }
