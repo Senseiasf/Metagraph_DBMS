@@ -7,8 +7,8 @@
     <ProjectReference Include="../MetaQuery.Core/MetaQuery.Core.fsproj" />
   </ItemGroup>
   <ItemGroup>
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="SemanticsPlaceholder.fs" />
+    <Compile Include="Symbols.fs" />
+    <Compile Include="SemanticValidator.fs" />
+    <Compile Include="Planner.fs" />
   </ItemGroup>
 </Project>
