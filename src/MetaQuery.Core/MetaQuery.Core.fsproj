@@ -11,5 +11,7 @@
     <Compile Include="Results.fs" />
     <Compile Include="Diagnostics.fs" />
     <Compile Include="Limits.fs" />
+    <Compile Include="Ast.fs" />
+    <Compile Include="Plan.fs" />
   </ItemGroup>
 </Project>
