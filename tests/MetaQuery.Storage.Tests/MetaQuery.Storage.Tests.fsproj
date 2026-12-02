@@ -16,6 +16,6 @@
     <ProjectReference Include="../../src/MetaQuery.Storage.Metagraph/MetaQuery.Storage.Metagraph.fsproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Tests.fs" />
+    <Compile Include="StorageTests.fs" />
   </ItemGroup>
 </Project>
