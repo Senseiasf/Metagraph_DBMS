@@ -77,7 +77,20 @@ module SemanticValidator =
 
         symbols, List.rev diagnostics
 
-    let private checkSupportedShape (query: QueryAst) =
+    let rec private unsupportedExpressionSpan expression =
+        match expression with
+        | Literal _
+        | Variable _ -> None
+        | Property(receiver, _, _) -> unsupportedExpressionSpan receiver
+        | Binary((BinaryOperator.Equal | BinaryOperator.NotEqual), left, right, _) ->
+            unsupportedExpressionSpan left
+            |> Option.orElseWith (fun () -> unsupportedExpressionSpan right)
+        | FunctionCall(_, _, span)
+        | Binary(_, _, _, span)
+        | Unary(_, _, span)
+        | ObjectLiteral(_, span) -> Some span
+
+    let private checkSupportedFeatures (query: QueryAst) =
         let additionalClauseSpan =
             query.Clauses
             |> List.tryItem 1
@@ -85,19 +98,20 @@ module SemanticValidator =
                 | ForClause(_, _, span)
                 | LetClause(_, _, span) -> span)
 
-        let scalarProjectionSpan =
+        let unsupportedProjectionSpan =
             match query.Return with
             | ValueProjection _, span -> Some span
-            | ObjectProjection _, _ -> None
+            | ObjectProjection fields, _ -> List.tryPick (snd >> unsupportedExpressionSpan) fields
 
         [ query.Prolog |> List.tryHead |> Option.map snd
           additionalClauseSpan
+          query.Where |> Option.bind unsupportedExpressionSpan
           query.OrderBy |> List.tryHead |> Option.map (fun item -> item.Span)
-          scalarProjectionSpan
+          unsupportedProjectionSpan
           query.Limit |> Option.map snd
           query.Offset |> Option.map snd ]
         |> List.tryPick id
-        |> Option.map (error DiagnosticCodes.MQ202 "This clause or projection is not supported in Phase 1.")
+        |> Option.map (error DiagnosticCodes.MQ202 "This construct is not supported in Phase 1.")
 
     let validate (query: QueryAst) : Result<ValidatedQuery, Diagnostic list> =
         match checkFirstSource query with
@@ -106,7 +120,7 @@ module SemanticValidator =
             match checkBindings query with
             | _, (_ :: _ as diagnostics) -> Error diagnostics
             | symbols, [] ->
-                match checkSupportedShape query with
+                match checkSupportedFeatures query with
                 | Some diagnostic -> Error [ diagnostic ]
                 | None ->
                     Ok

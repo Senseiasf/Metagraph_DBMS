@@ -127,3 +127,24 @@ module SemanticsTests =
         match SemanticValidator.validate query with
         | Ok validated -> Assert.Fail(sprintf "Expected an unsupported-clause diagnostic, got %A" validated)
         | Error diagnostics -> Assert.Equal<DiagnosticCode>(DiagnosticCodes.MQ202, (Assert.Single diagnostics).Code)
+
+    [<Fact>]
+    let AggregateCall_IsRejectedByStageOneValidation () =
+        let callSpan = span 3 17 26
+        let call = FunctionCall(FunctionName "count", [ Variable(student, span 3 23 25) ], callSpan)
+        let output = ObjectProjection [ PropertyName "total", call ]
+        let query = { studentsCourse with Return = output, span 3 8 28 }
+
+        expectDiagnostic DiagnosticCodes.MQ202 callSpan query
+
+    [<Fact>]
+    let ArithmeticInsideEquality_IsRejectedAtTheArithmeticExpression () =
+        let arithmeticSpan = span 2 7 12
+        let one = Literal(IntegerValue 1L, span 2 7 8)
+        let two = Literal(IntegerValue 2L, span 2 11 12)
+        let arithmetic = Binary(BinaryOperator.Add, one, two, arithmeticSpan)
+        let expected = Literal(IntegerValue 3L, span 2 15 16)
+        let predicate = Binary(BinaryOperator.Equal, arithmetic, expected, span 2 7 16)
+        let query = { studentsCourse with Where = Some predicate }
+
+        expectDiagnostic DiagnosticCodes.MQ202 arithmeticSpan query
