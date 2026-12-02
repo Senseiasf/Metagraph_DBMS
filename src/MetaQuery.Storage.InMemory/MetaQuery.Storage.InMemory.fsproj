@@ -9,6 +9,7 @@
   <ItemGroup>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="InMemoryPlaceholder.fs" />
+    <Compile Include="FixtureLoader.fs" />
+    <Compile Include="InMemoryRepository.fs" />
   </ItemGroup>
 </Project>

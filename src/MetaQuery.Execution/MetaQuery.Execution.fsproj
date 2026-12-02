@@ -9,6 +9,8 @@
   <ItemGroup>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="ExecutionPlaceholder.fs" />
+    <Compile Include="Environment.fs" />
+    <Compile Include="ExpressionEvaluator.fs" />
+    <Compile Include="PlanExecutor.fs" />
   </ItemGroup>
 </Project>
