@@ -15,6 +15,8 @@
     <ProjectReference Include="../../src/MetaQuery.Core/MetaQuery.Core.fsproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Tests.fs" />
+    <Compile Include="ValueOpsTests.fs" />
+    <Compile Include="DiagnosticsTests.fs" />
+    <Compile Include="LimitsTests.fs" />
   </ItemGroup>
 </Project>
