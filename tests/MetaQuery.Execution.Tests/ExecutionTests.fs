@@ -83,6 +83,32 @@ module ExecutionTests =
         | other -> Assert.Fail(sprintf "Expected MQ403, got %A" other)
 
     [<Fact>]
+    let NoMatchingElements_ReturnsColumnsAndNoRows () =
+        task {
+            let source = PlanOperator.Source(VariableName "s", ElementType "MissingType")
+            let plan = [ source; PlanOperator.Project TestData.projection ]
+            let! result = PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
+
+            match result with
+            | Ok queryResult ->
+                Assert.Equal<ColumnName list>([ ColumnName "id"; ColumnName "name" ], queryResult.Columns)
+                Assert.Empty(queryResult.Rows)
+            | Error error -> Assert.Fail(sprintf "Unexpected execution error: %A" error)
+        }
+
+    [<Fact>]
+    let MaxSourceRows_PropagatesStorageLimit () =
+        task {
+            let limits = { Limits.defaults with MaxSourceRows = 1 }
+            let plan = [ TestData.source; PlanOperator.Project TestData.projection ]
+            let! result = PlanExecutor.execute (TestData.repository ()) limits Map.empty plan CancellationToken.None
+
+            match result with
+            | Error(ExecutionError.Storage(LimitExceeded("PageLimit", 1))) -> ()
+            | other -> Assert.Fail(sprintf "Expected storage limit error, got %A" other)
+        }
+
+    [<Fact>]
     let Cancellation_ReturnsMQ406 () =
         use cancellation = new CancellationTokenSource()
         cancellation.Cancel()

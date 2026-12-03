@@ -4,6 +4,7 @@
     <RootNamespace>MetaQuery_Application</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../MetaQuery.Core/MetaQuery.Core.fsproj" />
     <ProjectReference Include="../MetaQuery.Syntax/MetaQuery.Syntax.fsproj" />
     <ProjectReference Include="../MetaQuery.Semantics/MetaQuery.Semantics.fsproj" />
@@ -12,8 +13,6 @@
     <ProjectReference Include="../MetaQuery.Storage.Metagraph/MetaQuery.Storage.Metagraph.fsproj" />
   </ItemGroup>
   <ItemGroup>
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="ApplicationPlaceholder.fs" />
+    <Compile Include="QueryService.fs" />
   </ItemGroup>
 </Project>
