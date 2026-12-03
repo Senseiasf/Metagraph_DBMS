@@ -8,5 +8,7 @@ type ColumnName = ColumnName of string
 type Row = QueryValue list
 
 type QueryResult =
-    { Columns: ColumnName list
-      Rows: Row list }
+    {
+        Columns: ColumnName list
+        Rows: Row list
+    }

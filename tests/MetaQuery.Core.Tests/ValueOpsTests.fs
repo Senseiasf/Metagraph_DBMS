@@ -6,12 +6,14 @@ open Xunit
 
 module ValueOpsTests =
     let private typeSamples =
-        [ StringValue "student"
-          IntegerValue 2L
-          DecimalValue 2m
-          BooleanValue true
-          DateTimeValue(DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))
-          NullValue ]
+        [
+            StringValue "student"
+            IntegerValue 2L
+            DecimalValue 2m
+            BooleanValue true
+            DateTimeValue(DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))
+            NullValue
+        ]
 
     [<Fact>]
     let Compare_AllTypePairs () =
@@ -38,7 +40,11 @@ module ValueOpsTests =
         | Ok comparison -> Assert.True(comparison < 0)
         | Error error -> Assert.Fail(sprintf "String comparison returned %A" error)
 
-        Assert.Equal<Result<int, ValueOperationError>>(Ok 0, ValueOps.tryCompare (DateTimeValue utc) (DateTimeValue shifted))
+        Assert.Equal<Result<int, ValueOperationError>>(
+            Ok 0,
+            ValueOps.tryCompare (DateTimeValue utc) (DateTimeValue shifted)
+        )
+
         Assert.Equal<Result<int, ValueOperationError>>(
             Ok -1,
             ValueOps.tryCompare (IntegerValue Int64.MaxValue) (DecimalValue 9223372036854775807.1m)
@@ -49,15 +55,25 @@ module ValueOpsTests =
         let left = IntegerValue 4L
         let equalRight = DecimalValue 4m
         let largerRight = DecimalValue 4.1m
+
         let cases =
-            [ OrderComparison.Less, false, true
-              OrderComparison.LessOrEqual, true, true
-              OrderComparison.Greater, false, false
-              OrderComparison.GreaterOrEqual, true, false ]
+            [
+                OrderComparison.Less, false, true
+                OrderComparison.LessOrEqual, true, true
+                OrderComparison.Greater, false, false
+                OrderComparison.GreaterOrEqual, true, false
+            ]
 
         for operation, whenEqual, whenLess in cases do
-            Assert.Equal<Result<bool, ValueOperationError>>(Ok whenEqual, ValueOps.tryCompareOrder operation left equalRight)
-            Assert.Equal<Result<bool, ValueOperationError>>(Ok whenLess, ValueOps.tryCompareOrder operation left largerRight)
+            Assert.Equal<Result<bool, ValueOperationError>>(
+                Ok whenEqual,
+                ValueOps.tryCompareOrder operation left equalRight
+            )
+
+            Assert.Equal<Result<bool, ValueOperationError>>(
+                Ok whenLess,
+                ValueOps.tryCompareOrder operation left largerRight
+            )
 
         Assert.Equal<Result<bool, ValueOperationError>>(
             Error ValueOperationError.IncompatibleTypes,
@@ -67,10 +83,12 @@ module ValueOpsTests =
     [<Fact>]
     let NullSemantics_EqualityOrderingAndSorting () =
         let operators =
-            [ OrderComparison.Less
-              OrderComparison.LessOrEqual
-              OrderComparison.Greater
-              OrderComparison.GreaterOrEqual ]
+            [
+                OrderComparison.Less
+                OrderComparison.LessOrEqual
+                OrderComparison.Greater
+                OrderComparison.GreaterOrEqual
+            ]
 
         let value = IntegerValue 5L
         Assert.Equal<Result<int, ValueOperationError>>(Ok 0, ValueOps.tryCompare NullValue NullValue)
@@ -79,17 +97,26 @@ module ValueOpsTests =
 
         for operation in operators do
             for sample in typeSamples do
-                Assert.Equal<Result<bool, ValueOperationError>>(Ok false, ValueOps.tryCompareOrder operation NullValue sample)
-                Assert.Equal<Result<bool, ValueOperationError>>(Ok false, ValueOps.tryCompareOrder operation sample NullValue)
+                Assert.Equal<Result<bool, ValueOperationError>>(
+                    Ok false,
+                    ValueOps.tryCompareOrder operation NullValue sample
+                )
+
+                Assert.Equal<Result<bool, ValueOperationError>>(
+                    Ok false,
+                    ValueOps.tryCompareOrder operation sample NullValue
+                )
 
     [<Fact>]
     let Arithmetic_AllNumericPairs () =
         let cases =
-            [ ArithmeticOperation.Add, IntegerValue 8L, 8m
-              ArithmeticOperation.Subtract, IntegerValue 2L, 2m
-              ArithmeticOperation.Multiply, IntegerValue 15L, 15m
-              ArithmeticOperation.Divide, DecimalValue(5m / 3m), 5m / 3m
-              ArithmeticOperation.Modulo, IntegerValue 2L, 2m ]
+            [
+                ArithmeticOperation.Add, IntegerValue 8L, 8m
+                ArithmeticOperation.Subtract, IntegerValue 2L, 2m
+                ArithmeticOperation.Multiply, IntegerValue 15L, 15m
+                ArithmeticOperation.Divide, DecimalValue(5m / 3m), 5m / 3m
+                ArithmeticOperation.Modulo, IntegerValue 2L, 2m
+            ]
 
         for operation, integerResult, decimalResult in cases do
             Assert.Equal<Result<PropertyValue, ValueOperationError>>(
@@ -98,9 +125,11 @@ module ValueOpsTests =
             )
 
             for left, right in
-                [ IntegerValue 5L, DecimalValue 3m
-                  DecimalValue 5m, IntegerValue 3L
-                  DecimalValue 5m, DecimalValue 3m ] do
+                [
+                    IntegerValue 5L, DecimalValue 3m
+                    DecimalValue 5m, IntegerValue 3L
+                    DecimalValue 5m, DecimalValue 3m
+                ] do
                 Assert.Equal<Result<PropertyValue, ValueOperationError>>(
                     Ok(DecimalValue decimalResult),
                     ValueOps.tryArithmetic operation left right
@@ -109,11 +138,13 @@ module ValueOpsTests =
     [<Fact>]
     let Arithmetic_RejectsEveryNonNumericTypePair () =
         let operators =
-            [ ArithmeticOperation.Add
-              ArithmeticOperation.Subtract
-              ArithmeticOperation.Multiply
-              ArithmeticOperation.Divide
-              ArithmeticOperation.Modulo ]
+            [
+                ArithmeticOperation.Add
+                ArithmeticOperation.Subtract
+                ArithmeticOperation.Multiply
+                ArithmeticOperation.Divide
+                ArithmeticOperation.Modulo
+            ]
 
         for operation in operators do
             for left in typeSamples do
@@ -150,11 +181,13 @@ module ValueOpsTests =
         let decimalMax = DecimalValue Decimal.MaxValue
 
         for operation, left, right in
-            [ ArithmeticOperation.Add, intMax, IntegerValue 1L
-              ArithmeticOperation.Subtract, intMin, IntegerValue 1L
-              ArithmeticOperation.Multiply, intMin, IntegerValue -1L
-              ArithmeticOperation.Add, decimalMax, IntegerValue 1L
-              ArithmeticOperation.Multiply, decimalMax, DecimalValue 2m ] do
+            [
+                ArithmeticOperation.Add, intMax, IntegerValue 1L
+                ArithmeticOperation.Subtract, intMin, IntegerValue 1L
+                ArithmeticOperation.Multiply, intMin, IntegerValue -1L
+                ArithmeticOperation.Add, decimalMax, IntegerValue 1L
+                ArithmeticOperation.Multiply, decimalMax, DecimalValue 2m
+            ] do
             Assert.Equal<Result<PropertyValue, ValueOperationError>>(
                 Error ValueOperationError.Overflow,
                 ValueOps.tryArithmetic operation left right

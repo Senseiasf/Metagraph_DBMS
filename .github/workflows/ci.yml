@@ -19,4 +19,5 @@ jobs:
       - run: dotnet restore MetaQuery.sln
       - run: dotnet build MetaQuery.sln --configuration Release --no-restore -m:1
       - run: dotnet test MetaQuery.sln --configuration Release --no-build -m:1
-      - run: dotnet format MetaQuery.sln --verify-no-changes
+      - run: dotnet tool restore
+      - run: dotnet fantomas check src tests

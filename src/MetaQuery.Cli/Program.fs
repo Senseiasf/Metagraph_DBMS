@@ -7,7 +7,9 @@ open MetaQuery.Core
 open MetaQuery.Storage.InMemory
 
 let private printResponse response =
-    let serializerOptions = JsonSerializerOptions(WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+    let serializerOptions =
+        JsonSerializerOptions(WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+
     printfn "%s" (JsonSerializer.Serialize(response, serializerOptions))
 
 [<EntryPoint>]
@@ -39,7 +41,13 @@ let main args =
                     | Ok fixture ->
                         let repository = InMemoryGraphRepository(fixture) :> IGraphRepository
                         let engine = QueryService(repository) :> IMetaQueryEngine
-                        let request = { Query = query; Parameters = options.Parameters }
+
+                        let request =
+                            {
+                                Query = query
+                                Parameters = options.Parameters
+                            }
+
                         let response = engine.Execute(request, CancellationToken.None).Result
                         printResponse response
                         if response.Ok then 0 else 1

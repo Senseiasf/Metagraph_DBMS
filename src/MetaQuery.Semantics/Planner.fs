@@ -12,8 +12,10 @@ module Planner =
 
         let projection, _ = query.Ast.Return
 
-        [ PlanOperator.Source(variable, elementType)
-          match query.Ast.Where with
-          | Some predicate -> PlanOperator.Filter predicate
-          | None -> ()
-          PlanOperator.Project projection ]
+        [
+            PlanOperator.Source(variable, elementType)
+            match query.Ast.Where with
+            | Some predicate -> PlanOperator.Filter predicate
+            | None -> ()
+            PlanOperator.Project projection
+        ]

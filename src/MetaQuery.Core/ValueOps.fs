@@ -62,7 +62,10 @@ module ValueOps =
         | ArithmeticOperation.Divide -> DecimalValue(decimal left / decimal right)
         | ArithmeticOperation.Modulo ->
             // The CLR's remainder instruction can overflow for Int64.MinValue % -1.
-            if right = -1L then IntegerValue 0L else IntegerValue(left % right)
+            if right = -1L then
+                IntegerValue 0L
+            else
+                IntegerValue(left % right)
 
     let private decimalArithmetic operation (left: decimal) (right: decimal) =
         match operation with

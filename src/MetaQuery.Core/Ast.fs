@@ -34,6 +34,18 @@ type Expression =
     | ObjectLiteral of (PropertyName * Expression) list * SourceSpan
 
 [<RequireQualifiedAccess>]
+module Expression =
+    let span =
+        function
+        | Literal(_, span)
+        | Variable(_, span)
+        | Property(_, _, span)
+        | FunctionCall(_, _, span)
+        | Binary(_, _, _, span)
+        | Unary(_, _, span)
+        | ObjectLiteral(_, span) -> span
+
+[<RequireQualifiedAccess>]
 type Axis =
     | Children
     | Descendants
@@ -50,20 +62,24 @@ type Clause =
     | LetClause of variable: VariableName * expr: Expression * span: SourceSpan
 
 type OrderItem =
-    { Expression: Expression
-      Descending: bool
-      Span: SourceSpan }
+    {
+        Expression: Expression
+        Descending: bool
+        Span: SourceSpan
+    }
 
 type Projection =
     | ObjectProjection of (PropertyName * Expression) list
     | ValueProjection of Expression
 
 type QueryAst =
-    { Prolog: (VariableName * SourceSpan) list
-      Clauses: Clause list
-      Where: Expression option
-      OrderBy: OrderItem list
-      Return: Projection * SourceSpan
-      Limit: (int * SourceSpan) option
-      Offset: (int * SourceSpan) option
-      Span: SourceSpan }
+    {
+        Prolog: (VariableName * SourceSpan) list
+        Clauses: Clause list
+        Where: Expression option
+        OrderBy: OrderItem list
+        Return: Projection * SourceSpan
+        Limit: (int * SourceSpan) option
+        Offset: (int * SourceSpan) option
+        Span: SourceSpan
+    }

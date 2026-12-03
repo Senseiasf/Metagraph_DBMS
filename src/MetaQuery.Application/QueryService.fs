@@ -27,33 +27,53 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
         | DiagnosticSeverity.Error -> "error"
         | DiagnosticSeverity.Warning -> "warning"
 
-    let positionDefault: SourcePosition = { Line = 1; Column = 1 }
+    let positionDto (position: SourcePosition) : PositionDto =
+        {
+            Line = position.Line
+            Column = position.Column
+        }
 
     let diagnosticDto (diagnostic: Diagnostic) : DiagnosticDto =
-        let startPosition, endPosition : SourcePosition * SourcePosition =
+        let startPosition, endPosition: (PositionDto | null) * (PositionDto | null) =
             match diagnostic.Span with
-            | Some span -> span.Start, span.End
-            | None -> positionDefault, positionDefault
+            | Some span -> positionDto span.Start, positionDto span.End
+            | None -> null, null
 
-        { Code = codeText diagnostic.Code
-          Severity = severityText diagnostic.Severity
-          Message = diagnostic.Message
-          Start = { Line = startPosition.Line; Column = startPosition.Column }
-          End = { Line = endPosition.Line; Column = endPosition.Column } }
+        {
+            Code = codeText diagnostic.Code
+            Severity = severityText diagnostic.Severity
+            Message = diagnostic.Message
+            Start = startPosition
+            End = endPosition
+        }
 
     let timing (totalStopwatch: Stopwatch) lexParseMs semanticPlanMs executionMs =
-        { TotalMs = decimal totalStopwatch.Elapsed.TotalMilliseconds
-          LexParseMs = lexParseMs
-          SemanticPlanMs = semanticPlanMs
-          ExecutionMs = executionMs }
+        {
+            TotalMs = decimal totalStopwatch.Elapsed.TotalMilliseconds
+            LexParseMs = lexParseMs
+            SemanticPlanMs = semanticPlanMs
+            ExecutionMs = executionMs
+        }
 
-    let response correlationId totalStopwatch lexParseMs semanticPlanMs executionMs ok columns rows (diagnostics: Diagnostic list) =
-        { Ok = ok
-          CorrelationId = correlationId
-          Columns = columns
-          Rows = rows
-          Diagnostics = diagnostics |> List.map diagnosticDto |> List.toArray
-          TimingsMs = timing totalStopwatch lexParseMs semanticPlanMs executionMs }
+    let response
+        correlationId
+        totalStopwatch
+        lexParseMs
+        semanticPlanMs
+        executionMs
+        ok
+        columns
+        rows
+        (diagnostics: Diagnostic list)
+        =
+        {
+            Ok = ok
+            CorrelationId = correlationId
+            Columns = columns
+            Rows = rows
+            Diagnostics = diagnostics |> List.map diagnosticDto |> List.toArray
+            TimingsMs = timing totalStopwatch lexParseMs semanticPlanMs executionMs
+        }
 
     let propertyValueFromJson (value: JsonElement) =
         match value.ValueKind with
@@ -74,38 +94,44 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
         | _ -> Error "Parameter must be a scalar JSON value."
 
     let requestLimitDiagnostic name value =
-        { Code = DiagnosticCodes.MQ203
-          Severity = DiagnosticSeverity.Error
-          Message = $"Request limit exceeded: {name}={value}."
-          Span = None }
+        {
+            Code = DiagnosticCodes.MQ203
+            Severity = DiagnosticSeverity.Error
+            Message = $"Request limit exceeded: {name}={value}."
+            Span = None
+        }
 
-    let validateRequestLimits (request: QueryRequestDto) =
+    let validateRequestLimits (request: QueryRequestDto) parameterCount =
         if String.IsNullOrEmpty(request.Query) then
             Error
-                [ { Code = DiagnosticCodes.MQ201
-                    Severity = DiagnosticSeverity.Error
-                    Message = "Expected a query."
-                    Span = None } ]
+                [
+                    {
+                        Code = DiagnosticCodes.MQ201
+                        Severity = DiagnosticSeverity.Error
+                        Message = "Expected a query."
+                        Span = None
+                    }
+                ]
         elif request.Query.Length > configuredLimits.MaxQueryChars then
             Error [ requestLimitDiagnostic "MaxQueryChars" request.Query.Length ]
-        elif request.Parameters.Count > configuredLimits.MaxParameters then
-            Error [ requestLimitDiagnostic "MaxParameters" request.Parameters.Count ]
+        elif parameterCount > configuredLimits.MaxParameters then
+            Error [ requestLimitDiagnostic "MaxParameters" parameterCount ]
         else
-            Ok ()
+            Ok()
 
-    let parametersFromRequest (request: QueryRequestDto) =
-        let parameters = request.Parameters :> seq<KeyValuePair<string, JsonElement>>
-
+    let parametersFromRequest (parameters: seq<KeyValuePair<string, JsonElement>>) =
         parameters
         |> Seq.map (fun entry ->
             match propertyValueFromJson entry.Value with
             | Ok value -> Ok(VariableName entry.Key, value)
             | Error message ->
                 Error
-                    { Code = DiagnosticCodes.MQ400
-                      Severity = DiagnosticSeverity.Error
-                      Message = message
-                      Span = None })
+                    {
+                        Code = DiagnosticCodes.MQ400
+                        Severity = DiagnosticSeverity.Error
+                        Message = message
+                        Span = None
+                    })
         |> Seq.toList
         |> List.fold
             (fun state item ->
@@ -137,9 +163,7 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
 
     let queryResultResponse correlationId totalStopwatch lexParseMs semanticPlanMs executionMs result =
         let columns =
-            result.Columns
-            |> List.map (fun (ColumnName name) -> name)
-            |> List.toArray
+            result.Columns |> List.map (fun (ColumnName name) -> name) |> List.toArray
 
         let rows =
             result.Rows
@@ -153,20 +177,21 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
             match error with
             | ProviderUnavailable(endpoint, _) -> DiagnosticCodes.MQ500, $"Storage provider is unavailable: {endpoint}."
             | ProviderTimeout endpoint -> DiagnosticCodes.MQ501, $"Storage provider timed out: {endpoint}."
-            | InvalidProviderResponse(endpoint, details) -> DiagnosticCodes.MQ502, $"Invalid storage response from {endpoint}: {details}"
-            | ProviderRejected(statusCode, details) -> DiagnosticCodes.MQ503, $"Storage provider rejected the request ({statusCode}): {details}"
+            | InvalidProviderResponse(endpoint, details) ->
+                DiagnosticCodes.MQ502, $"Invalid storage response from {endpoint}: {details}"
+            | ProviderRejected(statusCode, details) ->
+                DiagnosticCodes.MQ503, $"Storage provider rejected the request ({statusCode}): {details}"
             | LimitExceeded(name, value) -> DiagnosticCodes.MQ403, $"Storage limit exceeded: {name}={value}."
 
-        { Code = code
-          Severity = DiagnosticSeverity.Error
-          Message = message
-          Span = None }
+        {
+            Code = code
+            Severity = DiagnosticSeverity.Error
+            Message = message
+            Span = None
+        }
 
     let queryHash (query: string) =
-        query
-        |> Encoding.UTF8.GetBytes
-        |> SHA256.HashData
-        |> Convert.ToHexString
+        query |> Encoding.UTF8.GetBytes |> SHA256.HashData |> Convert.ToHexString
 
     let execute (request: QueryRequestDto) (cancellationToken: CancellationToken) =
         task {
@@ -184,10 +209,18 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                 if not (String.IsNullOrEmpty(request.Query)) then
                     queryForLog <- request.Query
 
-                match validateRequestLimits request with
+                let parameters = Option.ofObj request.Parameters
+                let parameterCount = parameters |> Option.map _.Count |> Option.defaultValue 0
+
+                match validateRequestLimits request parameterCount with
                 | Error diagnostics -> return errorResponse diagnostics
-                | Ok () ->
-                    match parametersFromRequest request with
+                | Ok() ->
+                    let converted =
+                        match parameters with
+                        | Some values -> parametersFromRequest values
+                        | None -> Ok Map.empty
+
+                    match converted with
                     | Error diagnostics -> return errorResponse diagnostics
                     | Ok parameters ->
                         let parseStopwatch = Stopwatch.StartNew()
@@ -208,41 +241,70 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                             | Error diagnostics -> return errorResponse diagnostics
                             | Ok plan ->
                                 let executionStopwatch = Stopwatch.StartNew()
-                                use executionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
-                                executionCancellation.CancelAfter(TimeSpan.FromSeconds(float configuredLimits.ExecutionTimeoutSeconds))
-                                let! execution = PlanExecutor.execute repository configuredLimits parameters plan executionCancellation.Token
+
+                                use executionCancellation =
+                                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+
+                                executionCancellation.CancelAfter(
+                                    TimeSpan.FromSeconds(float configuredLimits.ExecutionTimeoutSeconds)
+                                )
+
+                                let! execution =
+                                    PlanExecutor.execute
+                                        repository
+                                        configuredLimits
+                                        parameters
+                                        plan
+                                        executionCancellation.Token
+
                                 executionStopwatch.Stop()
                                 executionMs <- decimal executionStopwatch.Elapsed.TotalMilliseconds
 
                                 match execution with
                                 | Ok result ->
-                                    return queryResultResponse correlationId stopwatch lexParseMs semanticPlanMs executionMs result
-                                | Error(ExecutionError.Diagnostic diagnostic)
-                                    when diagnostic.Code = DiagnosticCodes.MQ406
-                                         && executionCancellation.IsCancellationRequested
-                                         && not cancellationToken.IsCancellationRequested ->
+                                    return
+                                        queryResultResponse
+                                            correlationId
+                                            stopwatch
+                                            lexParseMs
+                                            semanticPlanMs
+                                            executionMs
+                                            result
+                                | Error(ExecutionError.Diagnostic diagnostic) when
+                                    diagnostic.Code = DiagnosticCodes.MQ406
+                                    && executionCancellation.IsCancellationRequested
+                                    && not cancellationToken.IsCancellationRequested
+                                    ->
                                     return
                                         errorResponse
-                                            [ { diagnostic with
-                                                  Code = DiagnosticCodes.MQ405
-                                                  Message = "Execution timed out." } ]
+                                            [
+                                                { diagnostic with
+                                                    Code = DiagnosticCodes.MQ405
+                                                    Message = "Execution timed out."
+                                                }
+                                            ]
                                 | Error(ExecutionError.Diagnostic diagnostic) -> return errorResponse [ diagnostic ]
-                                | Error(ExecutionError.Storage error) -> return errorResponse [ storageDiagnostic error ]
+                                | Error(ExecutionError.Storage error) ->
+                                    return errorResponse [ storageDiagnostic error ]
             with
             | :? OperationCanceledException when cancellationToken.IsCancellationRequested ->
                 let diagnostic =
-                    { Code = DiagnosticCodes.MQ406
-                      Severity = DiagnosticSeverity.Error
-                      Message = "Execution cancelled."
-                      Span = None }
+                    {
+                        Code = DiagnosticCodes.MQ406
+                        Severity = DiagnosticSeverity.Error
+                        Message = "Execution cancelled."
+                        Span = None
+                    }
 
                 return errorResponse [ diagnostic ]
             | _ ->
                 let diagnostic =
-                    { Code = DiagnosticCodes.MQ900
-                      Severity = DiagnosticSeverity.Error
-                      Message = "Internal error."
-                      Span = None }
+                    {
+                        Code = DiagnosticCodes.MQ900
+                        Severity = DiagnosticSeverity.Error
+                        Message = "Internal error."
+                        Span = None
+                    }
 
                 configuredLogger.LogError(
                     "MetaQuery execution failed. CorrelationId={CorrelationId} QuerySha256={QuerySha256} QueryLength={QueryLength} DiagnosticCode={DiagnosticCode} TotalMs={TotalMs}",

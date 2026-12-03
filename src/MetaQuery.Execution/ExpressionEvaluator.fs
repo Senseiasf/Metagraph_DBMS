@@ -5,13 +5,16 @@ open MetaQuery.Core
 [<RequireQualifiedAccess>]
 module ExpressionEvaluator =
     let internal diagnostic code span message =
-        { Code = code
-          Severity = DiagnosticSeverity.Error
-          Message = message
-          Span = span }
+        {
+            Code = code
+            Severity = DiagnosticSeverity.Error
+            Message = message
+            Span = span
+        }
 
     let rec private evaluateBinding env expression =
-        let typeError span message = Error(diagnostic DiagnosticCodes.MQ400 (Some span) message)
+        let typeError span message =
+            Error(diagnostic DiagnosticCodes.MQ400 (Some span) message)
 
         match expression with
         | Literal(value, _) -> Ok(Binding.Scalar value)
@@ -46,18 +49,15 @@ module ExpressionEvaluator =
         | Binary(_, _, _, span)
         | Unary(_, _, span)
         | FunctionCall(_, _, span)
-        | ObjectLiteral(_, span) ->
-            typeError span "Unsupported expression in the basic executor."
+        | ObjectLiteral(_, span) -> typeError span "Unsupported expression in the basic executor."
 
     and private evaluateScalar env span expression =
         evaluateBinding env expression
         |> Result.bind (function
             | Binding.Scalar value -> Ok value
-            | Binding.Element _ ->
-                Error(diagnostic DiagnosticCodes.MQ400 (Some span) "Expected a scalar value."))
+            | Binding.Element _ -> Error(diagnostic DiagnosticCodes.MQ400 (Some span) "Expected a scalar value."))
 
-    let evaluate env expression =
-        evaluateBinding env expression
+    let evaluate env expression = evaluateBinding env expression
 
     let internal evaluateValue env expression =
         evaluateBinding env expression

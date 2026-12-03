@@ -7,7 +7,10 @@ open Xunit
 [<AbstractClass>]
 type RepositoryContract(createRepository: string -> IGraphRepository) =
     let mainGraph () = createRepository "graph.fixture.json"
-    let cycleGraph () = createRepository "tests/cycle.fixture.json"
+
+    let cycleGraph () =
+        createRepository "tests/cycle.fixture.json"
+
     let student = ElementType "Student"
     let enrollment = RelationType "ENROLLED_IN"
     let department = ElementId "dep-1"
@@ -19,7 +22,8 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
         | Ok items -> Seq.toList items
         | Error error -> failwithf "Unexpected storage error: %A" error
 
-    let expectLimit name value = function
+    let expectLimit name value =
+        function
         | Error(LimitExceeded(actualName, actualValue)) ->
             Assert.Equal<string>(name, actualName)
             Assert.Equal<int>(value, actualValue)
@@ -31,7 +35,7 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
             let! result = (mainGraph ()).GetElementsByType(student, page, cancellation)
             let ids = result |> readItems |> List.map _.Id
 
-            Assert.Equal<ElementId list>([ for index in 1 .. 6 -> ElementId $"s-{index}" ], ids)
+            Assert.Equal<ElementId list>([ for index in 1..6 -> ElementId $"s-{index}" ], ids)
         }
 
     [<Fact>]
@@ -51,11 +55,33 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
             let students = [| ElementId "s-4"; ElementId "s-1"; ElementId "s-3" |]
             let discipline = [| ElementId "d-1" |]
             let expected = [ RelationId "r-1"; RelationId "r-3"; RelationId "r-4" ]
-            let! outgoing = repo.GetRelations(students, Some enrollment, Direction.Outgoing, page, cancellation)
-            let! incoming = repo.GetRelations(discipline, Some enrollment, Direction.Incoming, page, cancellation)
-            let! any = repo.GetRelations(Array.append discipline students, Some enrollment, Direction.AnyDirection, page, cancellation)
-            let! wrongDirection = repo.GetRelations(discipline, Some enrollment, Direction.Outgoing, page, cancellation)
-            let! wrongType = repo.GetRelations(students, Some(RelationType "USES_PROCESSOR"), Direction.AnyDirection, page, cancellation)
+
+            let! outgoing =
+                repo.GetRelations(students, Some enrollment, Direction.Outgoing, page, cancellation)
+
+            let! incoming =
+                repo.GetRelations(discipline, Some enrollment, Direction.Incoming, page, cancellation)
+
+            let! any =
+                repo.GetRelations(
+                    Array.append discipline students,
+                    Some enrollment,
+                    Direction.AnyDirection,
+                    page,
+                    cancellation
+                )
+
+            let! wrongDirection =
+                repo.GetRelations(discipline, Some enrollment, Direction.Outgoing, page, cancellation)
+
+            let! wrongType =
+                repo.GetRelations(
+                    students,
+                    Some(RelationType "USES_PROCESSOR"),
+                    Direction.AnyDirection,
+                    page,
+                    cancellation
+                )
 
             for result in [ outgoing; incoming; any ] do
                 Assert.Equal<RelationId list>(expected, result |> readItems |> List.map _.Id)
@@ -70,8 +96,12 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
             let repo = mainGraph ()
             let expected = [ ElementId "s-1"; ElementId "s-2"; ElementId "s-3" ]
             let! children = repo.GetChildren([| department |], Some student, page, cancellation)
-            let! descendants = repo.GetDescendants(department, Some student, 1, page, cancellation)
-            let! excluded = repo.GetChildren([| department |], Some(ElementType "Department"), page, cancellation)
+
+            let! descendants =
+                repo.GetDescendants(department, Some student, 1, page, cancellation)
+
+            let! excluded =
+                repo.GetChildren([| department |], Some(ElementType "Department"), page, cancellation)
 
             Assert.Equal<ElementId list>(expected, children |> readItems |> List.map _.Id)
             Assert.Equal<ElementId list>(expected, descendants |> readItems |> List.map _.Id)
@@ -81,7 +111,8 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
     [<Fact>]
     member _.GetDescendants_StopsOnCyclesWithoutReturningRoot() =
         task {
-            let! result = (cycleGraph ()).GetDescendants(ElementId "cycle-a", None, 10, page, cancellation)
+            let! result =
+                (cycleGraph ()).GetDescendants(ElementId "cycle-a", None, 10, page, cancellation)
 
             Assert.Equal<ElementId list>(
                 [ ElementId "cycle-b"; ElementId "cycle-c" ],
@@ -92,7 +123,9 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
     [<Fact>]
     member _.GetDescendants_ReturnsDepthLimitError() =
         task {
-            let! result = (cycleGraph ()).GetDescendants(ElementId "cycle-a", None, 1, page, cancellation)
+            let! result =
+                (cycleGraph ()).GetDescendants(ElementId "cycle-a", None, 1, page, cancellation)
+
             expectLimit "MaxDescendantDepth" 1 result
         }
 
@@ -104,7 +137,10 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
             let! elements = repo.GetElementsByType(student, limit, cancellation)
             let! exactPage = repo.GetElementsByType(student, PageLimit 6, cancellation)
             let! invalid = repo.GetElementsByType(student, PageLimit 0, cancellation)
-            let! relations = repo.GetRelations([| ElementId "d-1" |], None, Direction.Incoming, limit, cancellation)
+
+            let! relations =
+                repo.GetRelations([| ElementId "d-1" |], None, Direction.Incoming, limit, cancellation)
+
             let! children = repo.GetChildren([| department |], None, limit, cancellation)
             let! descendants = repo.GetDescendants(department, None, 1, limit, cancellation)
 

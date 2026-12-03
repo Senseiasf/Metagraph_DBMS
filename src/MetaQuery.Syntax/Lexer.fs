@@ -9,53 +9,75 @@ open MetaQuery.Core
 module Lexer =
     let private keywords =
         Map.ofList
-            [ "for", TokenKind.For
-              "let", TokenKind.Let
-              "in", TokenKind.In
-              "where", TokenKind.Where
-              "order", TokenKind.Order
-              "by", TokenKind.By
-              "return", TokenKind.Return
-              "elements", TokenKind.Elements
-              "neighbors", TokenKind.Neighbors
-              "children", TokenKind.Children
-              "descendants", TokenKind.Descendants
-              "out", TokenKind.Out
-              "any", TokenKind.Any
-              "declare", TokenKind.Declare
-              "variable", TokenKind.Variable
-              "external", TokenKind.External
-              "ascending", TokenKind.Ascending
-              "descending", TokenKind.Descending
-              "true", TokenKind.True
-              "false", TokenKind.False
-              "null", TokenKind.Null
-              "div", TokenKind.Div
-              "mod", TokenKind.Mod
-              "and", TokenKind.And
-              "or", TokenKind.Or
-              "not", TokenKind.Not
-              "limit", TokenKind.Limit
-              "offset", TokenKind.Offset ]
+            [
+                "for", TokenKind.For
+                "let", TokenKind.Let
+                "in", TokenKind.In
+                "where", TokenKind.Where
+                "order", TokenKind.Order
+                "by", TokenKind.By
+                "return", TokenKind.Return
+                "elements", TokenKind.Elements
+                "neighbors", TokenKind.Neighbors
+                "children", TokenKind.Children
+                "descendants", TokenKind.Descendants
+                "out", TokenKind.Out
+                "any", TokenKind.Any
+                "declare", TokenKind.Declare
+                "variable", TokenKind.Variable
+                "external", TokenKind.External
+                "ascending", TokenKind.Ascending
+                "descending", TokenKind.Descending
+                "true", TokenKind.True
+                "false", TokenKind.False
+                "null", TokenKind.Null
+                "div", TokenKind.Div
+                "mod", TokenKind.Mod
+                "and", TokenKind.And
+                "or", TokenKind.Or
+                "not", TokenKind.Not
+                "limit", TokenKind.Limit
+                "offset", TokenKind.Offset
+            ]
 
     let internal isKeyword (value: string) = Map.containsKey value keywords
 
-    let internal isIdentStart (c: char) = Char.IsLetter c || c = '_'
+    let private identifierLength accepts (text: string) index =
+        if index >= text.Length then
+            0
+        else
+            match Rune.TryGetRuneAt(text, index) with
+            | true, rune when rune.Value = int '_' || accepts rune -> rune.Utf16SequenceLength
+            | _ -> 0
 
-    let internal isIdentPart (c: char) = Char.IsLetterOrDigit c || c = '_'
+    let internal identifierPartLength = identifierLength Rune.IsLetterOrDigit
+
+    let internal identifierEnd text start =
+        let rec advance index =
+            match identifierPartLength text index with
+            | 0 -> index
+            | length -> advance (index + length)
+
+        match identifierLength Rune.IsLetter text start with
+        | 0 -> start
+        | length -> advance (start + length)
 
     let private isAsciiDigit (c: char) = c >= '0' && c <= '9'
 
     let private diagnostic code message span =
-        { Code = code
-          Severity = DiagnosticSeverity.Error
-          Message = message
-          Span = Some span }
+        {
+            Code = code
+            Severity = DiagnosticSeverity.Error
+            Message = message
+            Span = Some span
+        }
 
     let private makeSpan startPos endPos length =
-        { Start = startPos
-          End = endPos
-          Length = length }
+        {
+            Start = startPos
+            End = endPos
+            Length = length
+        }
 
     let tokenize (input: string) : Result<Token list, Diagnostic list> =
         let text = input
@@ -111,7 +133,16 @@ module Lexer =
                         let endIdx = idx + 1
                         let endPos = { Line = line; Column = col + 1 }
                         let span = makeSpan startPos endPos (endIdx - startIdx)
-                        Ok({ Kind = TokenKind.StringLiteral(sb.ToString()); Span = span }, endIdx, line, col + 1)
+
+                        Ok(
+                            {
+                                Kind = TokenKind.StringLiteral(sb.ToString())
+                                Span = span
+                            },
+                            endIdx,
+                            line,
+                            col + 1
+                        )
                     elif c = '\r' || c = '\n' then
                         let endPos = { Line = line; Column = col }
                         let span = makeSpan startPos endPos (idx - startIdx)
@@ -120,7 +151,10 @@ module Lexer =
                         if idx + 1 >= len then
                             let endPos = { Line = line; Column = col + 1 }
                             let span = makeSpan startPos endPos (idx + 1 - startIdx)
-                            Error(diagnostic DiagnosticCodes.MQ100 "Unterminated escape sequence in string literal." span)
+
+                            Error(
+                                diagnostic DiagnosticCodes.MQ100 "Unterminated escape sequence in string literal." span
+                            )
                         else
                             let escaped = text.[idx + 1]
 
@@ -140,6 +174,12 @@ module Lexer =
                             | 't' ->
                                 sb.Append('\t') |> ignore
                                 loop (idx + 2) line (col + 2)
+                            | '\r'
+                            | '\n' ->
+                                let errStart = { Line = line; Column = col }
+                                let endIndex, endLine, endColumn = advanceChar (idx + 1) line (col + 1)
+                                let span = makeSpan errStart { Line = endLine; Column = endColumn } (endIndex - idx)
+                                Error(diagnostic DiagnosticCodes.MQ100 "Unterminated string literal." span)
                             | _ ->
                                 let errStart = { Line = line; Column = col }
                                 let errEnd = { Line = line; Column = col + 2 }
@@ -160,63 +200,79 @@ module Lexer =
                 else
                     idx
 
-            let rec consumeInvalidTail idx =
-                if idx < len && (isIdentPart text.[idx] || text.[idx] = '.') then
-                    consumeInvalidTail (idx + 1)
+            let rec consumeInvalidTail index =
+                if index < len && text[index] = '.' then
+                    consumeInvalidTail (index + 1)
                 else
-                    idx
+                    match identifierPartLength text index with
+                    | 0 -> index
+                    | length -> consumeInvalidTail (index + length)
 
             let intEnd = consumeDigits startIdx
+            let isDot index = index < len && text[index] = '.'
+            let isDecimal = isDot intEnd && intEnd + 1 < len && isAsciiDigit text[intEnd + 1]
+            let numberEnd = if isDecimal then consumeDigits (intEnd + 1) else intEnd
 
-            if intEnd < len && text.[intEnd] = '.' then
-                if intEnd + 1 < len && isAsciiDigit text.[intEnd + 1] then
-                    let fracEnd = consumeDigits (intEnd + 1)
+            let spanAt endIndex =
+                let length = endIndex - startIdx
 
-                    if fracEnd < len && (text.[fracEnd] = '.' || isIdentStart text.[fracEnd]) then
-                        let badEnd = consumeInvalidTail fracEnd
-                        let length = badEnd - startIdx
-                        let span = makeSpan startPos { Line = startLine; Column = startCol + length } length
-                        Error(diagnostic DiagnosticCodes.MQ103 "Invalid numeric literal." span)
-                    else
-                        let length = fracEnd - startIdx
-                        let raw = text.Substring(startIdx, length)
-                        let span = makeSpan startPos { Line = startLine; Column = startCol + length } length
+                makeSpan
+                    startPos
+                    {
+                        Line = startLine
+                        Column = startCol + length
+                    }
+                    length
 
-                        match Decimal.TryParse(raw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
-                        | true, value -> Ok({ Kind = TokenKind.DecimalLiteral value; Span = span }, fracEnd, startLine, startCol + length)
-                        | false, _ -> Error(diagnostic DiagnosticCodes.MQ103 $"Decimal literal '{raw}' is out of range." span)
+            let rec startsProperty index line column =
+                if index >= len then
+                    false
+                elif Char.IsWhiteSpace(text[index]) then
+                    let next, nextLine, nextColumn = advanceChar index line column
+                    startsProperty next nextLine nextColumn
+                elif text[index] = '(' && index + 1 < len && text[index + 1] = ':' then
+                    match skipComment index line column with
+                    | Ok(next, nextLine, nextColumn) -> startsProperty next nextLine nextColumn
+                    | Error _ -> true // Leave the malformed comment for the main scanner to diagnose.
                 else
-                    let badEnd = consumeInvalidTail (intEnd + 1)
-                    let length = badEnd - startIdx
-                    let span = makeSpan startPos { Line = startLine; Column = startCol + length } length
-                    Error(diagnostic DiagnosticCodes.MQ103 "Invalid numeric literal." span)
-            elif intEnd < len && isIdentStart text.[intEnd] then
-                let badEnd = consumeInvalidTail intEnd
-                let length = badEnd - startIdx
-                let span = makeSpan startPos { Line = startLine; Column = startCol + length } length
+                    identifierLength Rune.IsLetter text index > 0
+
+            let malformed =
+                identifierLength Rune.IsLetter text numberEnd > 0
+                || (isDot numberEnd
+                    && not (startsProperty (numberEnd + 1) startLine (startCol + numberEnd - startIdx + 1)))
+
+            if malformed then
+                let span = spanAt (consumeInvalidTail numberEnd)
                 Error(diagnostic DiagnosticCodes.MQ103 "Invalid numeric literal." span)
             else
-                let length = intEnd - startIdx
-                let raw = text.Substring(startIdx, length)
-                let span = makeSpan startPos { Line = startLine; Column = startCol + length } length
+                let span = spanAt numberEnd
+                let raw = text.Substring(startIdx, span.Length)
 
-                match Int64.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture) with
-                | true, value -> Ok({ Kind = TokenKind.IntLiteral value; Span = span }, intEnd, startLine, startCol + length)
-                | false, _ -> Error(diagnostic DiagnosticCodes.MQ103 $"Integer literal '{raw}' is out of range." span)
+                let parsed =
+                    if isDecimal then
+                        match Decimal.TryParse(raw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
+                        | true, value -> Ok(TokenKind.DecimalLiteral value)
+                        | _ -> Error $"Decimal literal '{raw}' is out of range."
+                    else
+                        match Int64.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture) with
+                        | true, value -> Ok(TokenKind.IntLiteral value)
+                        | _ -> Error $"Integer literal '{raw}' is out of range."
 
-        let readIdent (startIdx: int) =
-            let rec loop idx =
-                if idx < len && isIdentPart text.[idx] then
-                    loop (idx + 1)
-                else
-                    idx
-
-            loop startIdx
+                match parsed with
+                | Ok kind -> Ok({ Kind = kind; Span = span }, numberEnd, startLine, span.End.Column)
+                | Error message -> Error(diagnostic DiagnosticCodes.MQ103 message span)
 
         let rec scan idx line col acc =
             if idx >= len then
                 let pos = { Line = line; Column = col }
-                let eofToken = { Kind = TokenKind.Eof; Span = makeSpan pos pos 0 }
+
+                let eofToken =
+                    {
+                        Kind = TokenKind.Eof
+                        Span = makeSpan pos pos 0
+                    }
+
                 Ok(List.rev (eofToken :: acc))
             else
                 let c = text.[idx]
@@ -237,20 +293,42 @@ module Lexer =
                     | Ok(token, nextIdx, nextLine, nextCol) -> scan nextIdx nextLine nextCol (token :: acc)
                     | Error err -> Error [ err ]
                 elif c = '$' then
-                    if idx + 1 < len && isIdentStart text.[idx + 1] then
-                        let endIdx = readIdent (idx + 1)
+                    let endIdx = identifierEnd text (idx + 1)
+
+                    if endIdx > idx + 1 then
                         let length = endIdx - idx
                         let name = text.Substring(idx + 1, length - 1)
-                        let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + length } length
-                        scan endIdx line (col + length) ({ Kind = TokenKind.VariableRef name; Span = span } :: acc)
+
+                        let span =
+                            makeSpan { Line = line; Column = col } { Line = line; Column = col + length } length
+
+                        if isKeyword name then
+                            Error
+                                [
+                                    diagnostic DiagnosticCodes.MQ101 $"Keyword '{name}' cannot be a variable name." span
+                                ]
+                        else
+                            scan
+                                endIdx
+                                line
+                                (col + length)
+                                ({
+                                    Kind = TokenKind.VariableRef name
+                                    Span = span
+                                 }
+                                 :: acc)
                     else
-                        let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+                        let span =
+                            makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+
                         Error [ diagnostic DiagnosticCodes.MQ101 "Invalid variable name after '$'." span ]
-                elif isIdentStart c then
-                    let endIdx = readIdent idx
+                elif identifierLength Rune.IsLetter text idx > 0 then
+                    let endIdx = identifierEnd text idx
                     let length = endIdx - idx
                     let raw = text.Substring(idx, length)
-                    let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + length } length
+
+                    let span =
+                        makeSpan { Line = line; Column = col } { Line = line; Column = col + length } length
 
                     let kind =
                         match Map.tryFind raw keywords with
@@ -272,7 +350,9 @@ module Lexer =
 
                     match twoCharKind with
                     | Some kind ->
-                        let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + 2 } 2
+                        let span =
+                            makeSpan { Line = line; Column = col } { Line = line; Column = col + 2 } 2
+
                         scan (idx + 2) line (col + 2) ({ Kind = kind; Span = span } :: acc)
                     | None ->
                         let oneCharKind =
@@ -295,10 +375,14 @@ module Lexer =
 
                         match oneCharKind with
                         | Some kind ->
-                            let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+                            let span =
+                                makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+
                             scan (idx + 1) line (col + 1) ({ Kind = kind; Span = span } :: acc)
                         | None ->
-                            let span = makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+                            let span =
+                                makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+
                             Error [ diagnostic DiagnosticCodes.MQ101 $"Unexpected character '{c}'." span ]
 
         scan 0 1 1 []

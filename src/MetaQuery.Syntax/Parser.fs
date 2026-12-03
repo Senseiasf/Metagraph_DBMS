@@ -42,41 +42,25 @@ module Parser =
             else
                 hi <- mid - 1
 
-        { Line = lo + 1
-          Column = offset - lineStarts.[lo] + 1 }
+        {
+            Line = lo + 1
+            Column = offset - lineStarts.[lo] + 1
+        }
 
     let private spanFromOffsets (lineStarts: LineIndex) (startOffset: int) (endOffset: int) : SourceSpan =
-        { Start = offsetToPosition lineStarts startOffset
-          End = offsetToPosition lineStarts endOffset
-          Length = max 0 (endOffset - startOffset) }
+        {
+            Start = offsetToPosition lineStarts startOffset
+            End = offsetToPosition lineStarts endOffset
+            Length = max 0 (endOffset - startOffset)
+        }
 
-    let private combineSpans (first: SourceSpan) (last: SourceSpan) (startOffset: int) (endOffset: int) : SourceSpan =
-        { Start = first.Start
-          End = last.End
-          Length = max 0 (endOffset - startOffset) }
+    let private buildParser (text: string) (lineStarts: LineIndex) : Parser<QueryAst, unit> =
+        let getOffset: Parser<int, unit> = getPosition |>> fun pos -> int pos.Index
 
-    let private exprSpan (expr: Expression) =
-        match expr with
-        | Literal(_, span)
-        | Variable(_, span)
-        | Property(_, _, span)
-        | FunctionCall(_, _, span)
-        | Binary(_, _, _, span)
-        | Unary(_, _, span)
-        | ObjectLiteral(_, span) -> span
-
-    let private buildParser (lineStarts: LineIndex) : Parser<QueryAst, unit> =
-        let getOffset: Parser<int, unit> =
-            getPosition |>> fun pos -> int pos.Index
-
-        let pComment, pCommentRef = createParserForwardedToRef<unit, unit> ()
+        let pComment, pCommentRef = createParserForwardedToRef<unit, unit>()
 
         let pCommentBody =
-            many (
-                choice
-                    [ pComment
-                      notFollowedBy (pstring ":)") >>. skipAnyChar ]
-            )
+            many (choice [ pComment; notFollowedBy (pstring ":)") >>. skipAnyChar ])
             |>> ignore
 
         pCommentRef.Value <- pstring "(:" >>. pCommentBody .>> pstring ":)"
@@ -85,16 +69,31 @@ module Parser =
             skipMany (choice [ skipMany1 (satisfy Char.IsWhiteSpace); pComment ])
 
         let withSpan (p: Parser<'a, unit>) : Parser<'a * SourceSpan * int * int, unit> =
-            pipe3 getOffset p getOffset (fun s value e -> value, spanFromOffsets lineStarts s e, s, e) .>> ws
+            pipe3 getOffset p getOffset (fun s value e -> value, spanFromOffsets lineStarts s e, s, e)
+            .>> ws
 
-        let symbol (s: string) =
-            pstring s .>> ws
+        let symbol (s: string) = pstring s .>> ws
+
+        let identifierBoundary =
+            getOffset
+            >>= fun offset ->
+                if Lexer.identifierPartLength text offset = 0 then
+                    preturn ()
+                else
+                    fail "expected an identifier boundary"
 
         let keyword (kw: string) =
-            attempt (pstring kw .>> notFollowedBy (satisfy Lexer.isIdentPart)) .>> ws
+            attempt (pstring kw .>> identifierBoundary) .>> ws
 
         let pRawIdent =
-            many1Satisfy2L Lexer.isIdentStart Lexer.isIdentPart "identifier"
+            getOffset
+            >>= fun start ->
+                let finish = Lexer.identifierEnd text start
+
+                if finish = start then
+                    fail "expected identifier"
+                else
+                    pstring (text.Substring(start, finish - start))
 
         let pIdent: Parser<string * SourceSpan, unit> =
             attempt (
@@ -114,13 +113,16 @@ module Parser =
             let pEscape =
                 pchar '\\'
                 >>. choice
-                    [ pchar '"' >>% "\""
-                      pchar '\'' >>% "'"
-                      pchar '\\' >>% "\\"
-                      pchar 'n' >>% "\n"
-                      pchar 't' >>% "\t" ]
+                        [
+                            pchar '"' >>% "\""
+                            pchar '\'' >>% "'"
+                            pchar '\\' >>% "\\"
+                            pchar 'n' >>% "\n"
+                            pchar 't' >>% "\t"
+                        ]
 
-            let pNormal = many1Satisfy (fun c -> c <> quote && c <> '\\' && c <> '\r' && c <> '\n')
+            let pNormal =
+                many1Satisfy (fun c -> c <> quote && c <> '\\' && c <> '\r' && c <> '\n')
 
             between (pchar quote) (pchar quote) (manyStrings (choice [ pEscape; pNormal ]))
 
@@ -148,63 +150,53 @@ module Parser =
 
             withSpan (choice [ pDecimal; pInteger ])
 
-        let pLiteralExpr: Parser<Expression, unit> =
+        let pLiteralExpr: Parser<Expression * int, unit> =
             choice
-                [ pStringLiteral |>> fun (s, span, _, _) -> Literal(StringValue s, span)
-                  pNumberLiteral |>> fun (v, span, _, _) -> Literal(v, span)
-                  withSpan (attempt (pstring "true" .>> notFollowedBy (satisfy Lexer.isIdentPart)))
-                  |>> fun (_, span, _, _) -> Literal(BooleanValue true, span)
-                  withSpan (attempt (pstring "false" .>> notFollowedBy (satisfy Lexer.isIdentPart)))
-                  |>> fun (_, span, _, _) -> Literal(BooleanValue false, span)
-                  withSpan (attempt (pstring "null" .>> notFollowedBy (satisfy Lexer.isIdentPart)))
-                  |>> fun (_, span, _, _) -> Literal(NullValue, span) ]
+                [
+                    pStringLiteral
+                    |>> fun (s, span, _, finish) -> Literal(StringValue s, span), finish
+                    pNumberLiteral |>> fun (v, span, _, finish) -> Literal(v, span), finish
+                    withSpan (attempt (pstring "true" .>> identifierBoundary))
+                    |>> fun (_, span, _, finish) -> Literal(BooleanValue true, span), finish
+                    withSpan (attempt (pstring "false" .>> identifierBoundary))
+                    |>> fun (_, span, _, finish) -> Literal(BooleanValue false, span), finish
+                    withSpan (attempt (pstring "null" .>> identifierBoundary))
+                    |>> fun (_, span, _, finish) -> Literal(NullValue, span), finish
+                ]
 
-        let pExpr, pExprRef = createParserForwardedToRef<Expression, unit> ()
+        let pExpr, pExprRef = createParserForwardedToRef<Expression, unit>()
 
-        let pPrimary: Parser<Expression, unit> =
+        let pPrimary: Parser<Expression * int, unit> =
             choice
-                [ pLiteralExpr
-                  pVariableToken |>> fun (name, span, _, _) -> Variable(name, span)
-                  between (symbol "(") (symbol ")") pExpr ]
+                [
+                    pLiteralExpr
+                    pVariableToken |>> fun (name, span, _, finish) -> Variable(name, span), finish
+                    (symbol "(" >>. pExpr) .>>. (pchar ')' >>. getOffset .>> ws)
+                ]
 
-        let pPostfix: Parser<Expression, unit> =
-            let pPropAccess =
-                pchar '.' >>. ws >>. pipe2 pIdent getOffset (fun (name, propSpan) _ -> name, propSpan)
+        let pPostfix: Parser<Expression * int, unit> =
+            let pPropAccess = symbol "." >>. pIdent
 
             pipe3 getOffset pPrimary (many pPropAccess) (fun startOffset target props ->
-                let mutable current = target
-
-                for propName, propSpan in props do
-                    let curSpan = exprSpan current
-                    let combined =
-                        { Start = curSpan.Start
-                          End = propSpan.End
-                          Length =
-                            if curSpan.Start.Line = propSpan.End.Line then
-                                propSpan.End.Column - curSpan.Start.Column
-                            else
-                                // Exact UTF-16 length from startOffset to end of propSpan
-                                let endOffset = lineStarts.[propSpan.End.Line - 1] + propSpan.End.Column - 1
-                                endOffset - startOffset }
-
-                    current <- Property(current, PropertyName propName, combined)
-
-                current)
+                (target, props)
+                ||> List.fold (fun (current, _) (name, span) ->
+                    let finish = lineStarts[span.End.Line - 1] + span.End.Column - 1
+                    Property(current, PropertyName name, spanFromOffsets lineStarts startOffset finish), finish))
 
         let pCompOp =
             choice
-                [ attempt (pstring "!=") .>> ws >>% BinaryOperator.NotEqual
-                  attempt (pchar '=' .>> notFollowedBy (pchar '=')) .>> ws >>% BinaryOperator.Equal ]
+                [
+                    attempt (pstring "!=") .>> ws >>% BinaryOperator.NotEqual
+                    attempt (pchar '=' .>> notFollowedBy (pchar '=')) .>> ws
+                    >>% BinaryOperator.Equal
+                ]
 
         let pComparison: Parser<Expression, unit> =
-            pipe3 getOffset pPostfix (opt (pCompOp .>>. pPostfix)) (fun startOffset left rhsOpt ->
+            pipe3 getOffset pPostfix (opt (pCompOp .>>. pPostfix)) (fun startOffset (left, _) rhsOpt ->
                 match rhsOpt with
                 | None -> left
-                | Some(op, right) ->
-                    let leftSpan = exprSpan left
-                    let rightSpan = exprSpan right
-                    let endOffset = lineStarts.[rightSpan.End.Line - 1] + rightSpan.End.Column - 1
-                    let span = combineSpans leftSpan rightSpan startOffset endOffset
+                | Some(op, (right, endOffset)) ->
+                    let span = spanFromOffsets lineStarts startOffset endOffset
                     Binary(op, left, right, span))
 
         pExprRef.Value <- pComparison
@@ -236,18 +228,15 @@ module Parser =
                     let span = spanFromOffsets lineStarts startOffset endOffset
                     ForClause(varName, source, span))
 
-        let pWhereClause: Parser<Expression, unit> =
-            keyword "where" >>. pExpr
+        let pWhereClause: Parser<Expression, unit> = keyword "where" >>. pExpr
 
         let pField: Parser<PropertyName * Expression, unit> =
             pipe3 pIdent (symbol ":") pExpr (fun (name, _) _ expr -> PropertyName name, expr)
 
         let pObjectProjection: Parser<(PropertyName * Expression) list * int, unit> =
             symbol "{"
-            >>. pipe2
-                (sepEndBy1 pField (symbol ","))
-                (pchar '}' >>. getOffset .>> ws)
-                (fun fields endOffset -> fields, endOffset)
+            >>. pipe2 (sepEndBy1 pField (symbol ",")) (pchar '}' >>. getOffset .>> ws) (fun fields endOffset ->
+                fields, endOffset)
 
         let pReturnClause: Parser<Projection * SourceSpan, unit> =
             pipe3 getOffset (keyword "return") pObjectProjection (fun startOffset _ (fields, endOffset) ->
@@ -261,14 +250,16 @@ module Parser =
             (fun queryStart forClause whereOpt ((projection, returnSpan)) ->
                 let queryEnd = lineStarts.[returnSpan.End.Line - 1] + returnSpan.End.Column - 1
 
-                { Prolog = []
-                  Clauses = [ forClause ]
-                  Where = whereOpt
-                  OrderBy = []
-                  Return = projection, returnSpan
-                  Limit = None
-                  Offset = None
-                  Span = spanFromOffsets lineStarts queryStart queryEnd })
+                {
+                    Prolog = []
+                    Clauses = [ forClause ]
+                    Where = whereOpt
+                    OrderBy = []
+                    Return = projection, returnSpan
+                    Limit = None
+                    Offset = None
+                    Span = spanFromOffsets lineStarts queryStart queryEnd
+                })
 
     let private findErrorSpan (lineStarts: LineIndex) (tokens: Token list) (textLength: int) (errorOffset: int) =
         let matchingToken =
@@ -282,7 +273,12 @@ module Parser =
         | None ->
             if errorOffset >= textLength then
                 let eofPos = offsetToPosition lineStarts textLength
-                { Start = eofPos; End = eofPos; Length = 0 }
+
+                {
+                    Start = eofPos
+                    End = eofPos
+                    Length = 0
+                }
             else
                 spanFromOffsets lineStarts errorOffset (errorOffset + 1)
 
@@ -293,12 +289,13 @@ module Parser =
         | Result.Error diagnostics -> Result.Error diagnostics
         | Result.Ok tokens ->
             let lineStarts = buildLineIndex text
-            let parser = buildParser lineStarts
+            let parser = buildParser text lineStarts
 
             match runParserOnString parser () "query" text with
             | Success(ast, _, _) -> Result.Ok ast
             | Failure(message, error, _) ->
                 let errorOffset = int error.Position.Index
+
                 let isEof =
                     errorOffset >= text.Length
                     || tokens
@@ -307,11 +304,20 @@ module Parser =
                            tokStart >= errorOffset)
                        |> Option.exists (fun (t: Token) -> t.Kind = TokenKind.Eof)
 
-                let code = if isEof then DiagnosticCodes.MQ201 else DiagnosticCodes.MQ200
+                let code =
+                    if isEof then
+                        DiagnosticCodes.MQ201
+                    else
+                        DiagnosticCodes.MQ200
+
                 let span = findErrorSpan lineStarts tokens text.Length errorOffset
 
                 Result.Error
-                    [ { Code = code
-                        Severity = DiagnosticSeverity.Error
-                        Message = message
-                        Span = Some span } ]
+                    [
+                        {
+                            Code = code
+                            Severity = DiagnosticSeverity.Error
+                            Message = message
+                            Span = Some span
+                        }
+                    ]

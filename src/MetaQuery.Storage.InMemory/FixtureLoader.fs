@@ -7,8 +7,10 @@ open System.Xml
 open MetaQuery.Core
 
 type Fixture =
-    { Snapshot: GraphSnapshot
-      ElementOrder: ElementId list }
+    {
+        Snapshot: GraphSnapshot
+        ElementOrder: ElementId list
+    }
 
 [<RequireQualifiedAccess>]
 module FixtureLoader =
@@ -43,21 +45,29 @@ module FixtureLoader =
             | true, value when value.ValueKind <> JsonValueKind.Null -> Some(ElementId(stringValue value))
             | _ -> None
 
-        { Id = ElementId(readString "id" json)
-          Type = ElementType(readString "type" json)
-          ParentId = parent
-          Properties = properties json }
+        {
+            Id = ElementId(readString "id" json)
+            Type = ElementType(readString "type" json)
+            ParentId = parent
+            Properties = properties json
+        }
 
     let private relation json : Relation =
-        { Id = RelationId(readString "id" json)
-          Type = RelationType(readString "type" json)
-          From = ElementId(readString "from" json)
-          To = ElementId(readString "to" json)
-          Properties = properties json }
+        {
+            Id = RelationId(readString "id" json)
+            Type = RelationType(readString "type" json)
+            From = ElementId(readString "from" json)
+            To = ElementId(readString "to" json)
+            Properties = properties json
+        }
 
     let private read (json: JsonElement) =
-        let elements = (field "elements" json).EnumerateArray() |> Seq.map element |> Seq.toList
-        let relations = (field "relations" json).EnumerateArray() |> Seq.map relation |> Seq.toList
+        let elements =
+            (field "elements" json).EnumerateArray() |> Seq.map element |> Seq.toList
+
+        let relations =
+            (field "relations" json).EnumerateArray() |> Seq.map relation |> Seq.toList
+
         let order = elements |> List.map _.Id
         let elementIds = order |> List.map (fun (ElementId id) -> id)
 
@@ -73,10 +83,14 @@ module FixtureLoader =
             Error "Duplicate ID in graph fixture."
         else
             Ok
-                { Snapshot =
-                    { Elements = elements |> Seq.map (fun element -> element.Id, element) |> Map.ofSeq
-                      Relations = relations }
-                  ElementOrder = order }
+                {
+                    Snapshot =
+                        {
+                            Elements = elements |> Seq.map (fun element -> element.Id, element) |> Map.ofSeq
+                            Relations = relations
+                        }
+                    ElementOrder = order
+                }
 
     let load path =
         try
@@ -87,6 +101,7 @@ module FixtureLoader =
         | :? IOException
         | :? UnauthorizedAccessException
         | :? JsonException
+        | :? ArgumentException
         | :? FormatException
         | :? InvalidOperationException
         | :? Collections.Generic.KeyNotFoundException as error -> Error error.Message

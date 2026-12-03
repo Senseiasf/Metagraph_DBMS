@@ -27,77 +27,83 @@ module LexerTests =
         let kinds = expectTokens query |> List.map (fun t -> t.Kind)
 
         let expected =
-            [ TokenKind.For
-              TokenKind.Let
-              TokenKind.In
-              TokenKind.Where
-              TokenKind.Order
-              TokenKind.By
-              TokenKind.Return
-              TokenKind.Elements
-              TokenKind.Neighbors
-              TokenKind.Children
-              TokenKind.Descendants
-              TokenKind.Out
-              TokenKind.Any
-              TokenKind.Declare
-              TokenKind.Variable
-              TokenKind.External
-              TokenKind.Ascending
-              TokenKind.Descending
-              TokenKind.True
-              TokenKind.False
-              TokenKind.Null
-              TokenKind.Div
-              TokenKind.Mod
-              TokenKind.And
-              TokenKind.Or
-              TokenKind.Not
-              TokenKind.Limit
-              TokenKind.Offset
-              TokenKind.Identifier "For"
-              TokenKind.Identifier "RETURN"
-              TokenKind.Identifier "True"
-              TokenKind.Eof ]
+            [
+                TokenKind.For
+                TokenKind.Let
+                TokenKind.In
+                TokenKind.Where
+                TokenKind.Order
+                TokenKind.By
+                TokenKind.Return
+                TokenKind.Elements
+                TokenKind.Neighbors
+                TokenKind.Children
+                TokenKind.Descendants
+                TokenKind.Out
+                TokenKind.Any
+                TokenKind.Declare
+                TokenKind.Variable
+                TokenKind.External
+                TokenKind.Ascending
+                TokenKind.Descending
+                TokenKind.True
+                TokenKind.False
+                TokenKind.Null
+                TokenKind.Div
+                TokenKind.Mod
+                TokenKind.And
+                TokenKind.Or
+                TokenKind.Not
+                TokenKind.Limit
+                TokenKind.Offset
+                TokenKind.Identifier "For"
+                TokenKind.Identifier "RETURN"
+                TokenKind.Identifier "True"
+                TokenKind.Eof
+            ]
 
         Assert.Equal<TokenKind list>(expected, kinds)
 
     [<Fact>]
     let ``Tokenizes variables, Unicode identifiers, numbers, operators, and delimiters`` () =
-        let query = "$студент _Имя1 := 42 + 4.5 - 1 * 2 != 0 <= 10 >= 5 < 6 > 3 ( ) { } , ; : ."
+        let query =
+            "$студент _Имя1 := 42 + 4.5 - 1 * 2 != 0 <= 10 >= 5 < 6 > 3 ( ) { } , ; : ."
+
         let tokens = expectTokens query
         let kinds = tokens |> List.map (fun t -> t.Kind)
 
         let expected =
-            [ TokenKind.VariableRef "студент"
-              TokenKind.Identifier "_Имя1"
-              TokenKind.Assign
-              TokenKind.IntLiteral 42L
-              TokenKind.Plus
-              TokenKind.DecimalLiteral 4.5m
-              TokenKind.Minus
-              TokenKind.IntLiteral 1L
-              TokenKind.Star
-              TokenKind.IntLiteral 2L
-              TokenKind.NotEqual
-              TokenKind.IntLiteral 0L
-              TokenKind.LessOrEqual
-              TokenKind.IntLiteral 10L
-              TokenKind.GreaterOrEqual
-              TokenKind.IntLiteral 5L
-              TokenKind.Less
-              TokenKind.IntLiteral 6L
-              TokenKind.Greater
-              TokenKind.IntLiteral 3L
-              TokenKind.LParen
-              TokenKind.RParen
-              TokenKind.LBrace
-              TokenKind.RBrace
-              TokenKind.Comma
-              TokenKind.Semicolon
-              TokenKind.Colon
-              TokenKind.Dot
-              TokenKind.Eof ]
+            [
+                TokenKind.VariableRef "студент"
+                TokenKind.Identifier "_Имя1"
+                TokenKind.Assign
+                TokenKind.IntLiteral 42L
+                TokenKind.Plus
+                TokenKind.DecimalLiteral 4.5m
+                TokenKind.Minus
+                TokenKind.IntLiteral 1L
+                TokenKind.Star
+                TokenKind.IntLiteral 2L
+                TokenKind.NotEqual
+                TokenKind.IntLiteral 0L
+                TokenKind.LessOrEqual
+                TokenKind.IntLiteral 10L
+                TokenKind.GreaterOrEqual
+                TokenKind.IntLiteral 5L
+                TokenKind.Less
+                TokenKind.IntLiteral 6L
+                TokenKind.Greater
+                TokenKind.IntLiteral 3L
+                TokenKind.LParen
+                TokenKind.RParen
+                TokenKind.LBrace
+                TokenKind.RBrace
+                TokenKind.Comma
+                TokenKind.Semicolon
+                TokenKind.Colon
+                TokenKind.Dot
+                TokenKind.Eof
+            ]
 
         Assert.Equal<TokenKind list>(expected, kinds)
 
@@ -111,9 +117,11 @@ module LexerTests =
         let kinds = expectTokens query |> List.map (fun t -> t.Kind)
 
         let expected =
-            [ TokenKind.StringLiteral "a\"b\n\t\\"
-              TokenKind.StringLiteral "c'd\n\t\\"
-              TokenKind.Eof ]
+            [
+                TokenKind.StringLiteral "a\"b\n\t\\"
+                TokenKind.StringLiteral "c'd\n\t\\"
+                TokenKind.Eof
+            ]
 
         Assert.Equal<TokenKind list>(expected, kinds)
 
@@ -135,39 +143,173 @@ module LexerTests =
 
         diagnostic.Code.Should().Be(DiagnosticCodes.MQ100) |> ignore
         diagnostic.Severity.Should().Be(DiagnosticSeverity.Error) |> ignore
-        diagnostic.Span.Should().Be(Some { Start = { Line = 1; Column = 20 }; End = { Line = 1; Column = 29 }; Length = 9 }) |> ignore
+
+        diagnostic.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = 1; Column = 20 }
+                        End = { Line = 1; Column = 29 }
+                        Length = 9
+                    }
+            )
+        |> ignore
 
     [<Fact>]
     let ``Returns MQ100 for invalid escape sequence inside string`` () =
         let diagnostic = expectSingleError "'hello\\xworld'"
 
         diagnostic.Code.Should().Be(DiagnosticCodes.MQ100) |> ignore
-        diagnostic.Span.Should().Be(Some { Start = { Line = 1; Column = 7 }; End = { Line = 1; Column = 9 }; Length = 2 }) |> ignore
+
+        diagnostic.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = 1; Column = 7 }
+                        End = { Line = 1; Column = 9 }
+                        Length = 2
+                    }
+            )
+        |> ignore
 
     [<Fact>]
     let ``Returns MQ101 with exact position for unexpected character or bare dollar`` () =
         let diagAt = expectSingleError "for $s\n@invalid"
         diagAt.Code.Should().Be(DiagnosticCodes.MQ101) |> ignore
-        diagAt.Span.Should().Be(Some { Start = { Line = 2; Column = 1 }; End = { Line = 2; Column = 2 }; Length = 1 }) |> ignore
+
+        diagAt.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = 2; Column = 1 }
+                        End = { Line = 2; Column = 2 }
+                        Length = 1
+                    }
+            )
+        |> ignore
 
         let diagDollar = expectSingleError "for $ in elements(\"Student\")"
         diagDollar.Code.Should().Be(DiagnosticCodes.MQ101) |> ignore
-        diagDollar.Span.Should().Be(Some { Start = { Line = 1; Column = 5 }; End = { Line = 1; Column = 6 }; Length = 1 }) |> ignore
+
+        diagDollar.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = 1; Column = 5 }
+                        End = { Line = 1; Column = 6 }
+                        Length = 1
+                    }
+            )
+        |> ignore
+
+    [<Fact>]
+    let ``Tokenizes supplementary Unicode letters with UTF-16 spans`` () =
+        let tokens = expectTokens "$𐐀2 𐐀"
+
+        match tokens with
+        | variable :: name :: _ ->
+            Assert.Equal(TokenKind.VariableRef "𐐀2", variable.Kind)
+            Assert.Equal(TokenKind.Identifier "𐐀", name.Kind)
+
+            Assert.Equal(
+                {
+                    Start = { Line = 1; Column = 1 }
+                    End = { Line = 1; Column = 5 }
+                    Length = 4
+                },
+                variable.Span
+            )
+        | _ -> failwith "Expected a variable and an identifier."
+
+    [<Fact>]
+    let ``Rejects a reserved variable name at the whole token`` () =
+        let diagnostic = expectSingleError "$return"
+        Assert.Equal(DiagnosticCodes.MQ101, diagnostic.Code)
+
+        Assert.Equal(
+            Some
+                {
+                    Start = { Line = 1; Column = 1 }
+                    End = { Line = 1; Column = 8 }
+                    Length = 7
+                },
+            diagnostic.Span
+        )
+
+    [<Fact>]
+    let ``Keeps the property dot separate from numeric literals`` () =
+        let kinds = expectTokens "1.Id 1.5. (: comment :) Id" |> List.map _.Kind
+
+        Assert.Equal<TokenKind list>(
+            [
+                TokenKind.IntLiteral 1L
+                TokenKind.Dot
+                TokenKind.Identifier "Id"
+                TokenKind.DecimalLiteral 1.5m
+                TokenKind.Dot
+                TokenKind.Identifier "Id"
+                TokenKind.Eof
+            ],
+            kinds
+        )
+
+    [<Fact>]
+    let ``Escape across CRLF has a valid half-open range`` () =
+        let diagnostic = expectSingleError ("'a" + "\\" + "\r\n" + "'")
+        Assert.Equal(DiagnosticCodes.MQ100, diagnostic.Code)
+
+        Assert.Equal(
+            Some
+                {
+                    Start = { Line = 1; Column = 3 }
+                    End = { Line = 2; Column = 1 }
+                    Length = 3
+                },
+            diagnostic.Span
+        )
 
     [<Fact>]
     let ``Returns MQ102 for unterminated nested comment`` () =
         let diagnostic = expectSingleError "for (: outer (: inner :) $s"
 
         diagnostic.Code.Should().Be(DiagnosticCodes.MQ102) |> ignore
-        diagnostic.Span.Should().Be(Some { Start = { Line = 1; Column = 5 }; End = { Line = 1; Column = 28 }; Length = 23 }) |> ignore
+
+        diagnostic.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = 1; Column = 5 }
+                        End = { Line = 1; Column = 28 }
+                        Length = 23
+                    }
+            )
+        |> ignore
 
     [<Theory>]
     [<InlineData("99999999999999999999999999", 1, 1, 26)>]
     [<InlineData("12.", 1, 1, 3)>]
     [<InlineData("12.3.4", 1, 1, 6)>]
     [<InlineData("12abc", 1, 1, 5)>]
-    let ``Returns MQ103 for invalid or overflowing numeric literals`` (input: string, line: int, col: int, length: int) =
+    let ``Returns MQ103 for invalid or overflowing numeric literals``
+        (input: string, line: int, col: int, length: int)
+        =
         let diagnostic = expectSingleError input
 
         diagnostic.Code.Should().Be(DiagnosticCodes.MQ103) |> ignore
-        diagnostic.Span.Should().Be(Some { Start = { Line = line; Column = col }; End = { Line = line; Column = col + length }; Length = length }) |> ignore
+
+        diagnostic.Span
+            .Should()
+            .Be(
+                Some
+                    {
+                        Start = { Line = line; Column = col }
+                        End = { Line = line; Column = col + length }
+                        Length = length
+                    }
+            )
+        |> ignore

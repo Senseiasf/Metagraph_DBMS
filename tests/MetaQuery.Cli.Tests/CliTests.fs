@@ -12,18 +12,16 @@ open MetaQuery.Core
 open Xunit
 
 module private Cli =
-    let run fileName =
+    let invoke arguments =
         let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "../.."))
         let cli = Path.Combine(AppContext.BaseDirectory, "MetaQuery.Cli.dll")
-        let query = Path.Combine(root, "examples/queries", fileName)
-        let fixture = Path.Combine(root, "examples/graph.fixture.json")
         let startInfo = ProcessStartInfo("dotnet")
         startInfo.ArgumentList.Add(cli)
         startInfo.ArgumentList.Add("run")
-        startInfo.ArgumentList.Add("--file")
-        startInfo.ArgumentList.Add(query)
-        startInfo.ArgumentList.Add("--fixture")
-        startInfo.ArgumentList.Add(fixture)
+
+        for argument in arguments do
+            startInfo.ArgumentList.Add(argument)
+
         startInfo.WorkingDirectory <- root
         startInfo.RedirectStandardOutput <- true
         startInfo.RedirectStandardError <- true
@@ -34,12 +32,53 @@ module private Cli =
         childProcess.Start() |> ignore
         let outputTask = childProcess.StandardOutput.ReadToEndAsync()
         let errorTask = childProcess.StandardError.ReadToEndAsync()
+
         if not (childProcess.WaitForExit(15000)) then
             childProcess.Kill(entireProcessTree = true)
             failwith "MetaQuery CLI did not exit within 15 seconds."
+
         childProcess.ExitCode, outputTask.Result, errorTask.Result
 
+    let run fileName =
+        invoke
+            [
+                "--file"
+                "examples/queries/" + fileName
+                "--fixture"
+                "examples/graph.fixture.json"
+            ]
+
 module CliTests =
+    [<Fact>]
+    let EmptyFixturePath_ExitsWithUsageError () =
+        let exitCode, output, error =
+            Cli.invoke [ "--file"; "examples/queries/students-course.mq"; "--fixture"; "" ]
+
+        Assert.Equal(1, exitCode)
+        Assert.Equal("", output)
+        Assert.Contains("--fixture requires a non-empty path.", error)
+
+    [<Fact>]
+    let NonBooleanFilter_ReturnsSpanOfPredicate () =
+        let query = "for $s in elements('Student')\nwhere $s.Course\nreturn { id: $s.Id }"
+
+        let exitCode, output, _ =
+            Cli.invoke [ "--query"; query; "--fixture"; "examples/graph.fixture.json" ]
+
+        Assert.Equal(1, exitCode)
+
+        let diagnostic =
+            (JsonElement.Parse(output).GetProperty("diagnostics").EnumerateArray())
+            |> Seq.exactlyOne
+
+        Assert.Equal("MQ400", diagnostic.GetProperty("code").GetString())
+        let start = diagnostic.GetProperty("start")
+        let finish = diagnostic.GetProperty("end")
+        Assert.Equal(2, start.GetProperty("line").GetInt32())
+        Assert.Equal(7, start.GetProperty("column").GetInt32())
+        Assert.Equal(2, finish.GetProperty("line").GetInt32())
+        Assert.Equal(16, finish.GetProperty("column").GetInt32())
+
     [<Fact>]
     let StudentsCourse_ReturnsTwoRows () =
         let exitCode, output, error = Cli.run "students-course.mq"
@@ -69,6 +108,31 @@ module CliTests =
         Assert.Equal(9, finish.GetProperty("column").GetInt32())
 
 module QueryServiceTests =
+    [<Fact>]
+    let OmittedParameters_UseEmptyDictionary () =
+        task {
+            let options =
+                JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+
+            let request =
+                JsonSerializer.Deserialize<QueryRequestDto>(
+                    """{"query":"for $s in elements('Student') return { id: $s.Id }"}""",
+                    options
+                )
+
+            let snapshot = { Elements = Map.empty; Relations = [] }
+
+            let engine =
+                QueryService(MetaQuery.Storage.InMemory.InMemoryGraphRepository(snapshot)) :> IMetaQueryEngine
+
+            match request with
+            | null -> Assert.Fail("Expected a query request.")
+            | dto ->
+                let! result = engine.Execute(dto, CancellationToken.None)
+                Assert.True(result.Ok)
+                Assert.Empty(result.Diagnostics)
+        }
+
     let private pendingSource =
         { new IGraphRepository with
             member _.GetElementsByType(_, _, _) =
@@ -77,15 +141,29 @@ module QueryServiceTests =
             member _.GetElementsByIds(_, _) = failwith "Unexpected ID lookup."
             member _.GetRelations(_, _, _, _, _) = failwith "Unexpected relation lookup."
             member _.GetChildren(_, _, _, _) = failwith "Unexpected children lookup."
-            member _.GetDescendants(_, _, _, _, _) = failwith "Unexpected descendants lookup." }
+
+            member _.GetDescendants(_, _, _, _, _) =
+                failwith "Unexpected descendants lookup."
+        }
 
     let private execute query limits cancellationToken =
         task {
             let engine = QueryService(pendingSource, limits) :> IMetaQueryEngine
-            let request = { Query = query; Parameters = Dictionary<string, JsonElement>() }
-            let! response = engine.Execute(request, cancellationToken).WaitAsync(TimeSpan.FromSeconds(5.0))
+
+            let request =
+                {
+                    Query = query
+                    Parameters = Dictionary<string, JsonElement>()
+                }
+
+            let! response =
+                engine.Execute(request, cancellationToken).WaitAsync(TimeSpan.FromSeconds(5.0))
+
             Assert.False(response.Ok)
-            return (Assert.Single response.Diagnostics).Code
+            let diagnostic = Assert.Single response.Diagnostics
+            Assert.Null(diagnostic.Start)
+            Assert.Null(diagnostic.End)
+            return diagnostic.Code
         }
 
     let private query = "for $s in elements(\"Student\") return { id: $s.Id }"
@@ -93,7 +171,11 @@ module QueryServiceTests =
     [<Fact>]
     let StalledSource_ReturnsMQ405 () =
         task {
-            let limits = { Limits.defaults with ExecutionTimeoutSeconds = 1 }
+            let limits =
+                { Limits.defaults with
+                    ExecutionTimeoutSeconds = 1
+                }
+
             let! code = execute query limits CancellationToken.None
             Assert.Equal("MQ405", code)
         }
@@ -110,6 +192,8 @@ module QueryServiceTests =
     [<Fact>]
     let NullQuery_ReturnsMQ201 () =
         task {
-            let! code = execute Unchecked.defaultof<string> Limits.defaults CancellationToken.None
+            let! code =
+                execute Unchecked.defaultof<string> Limits.defaults CancellationToken.None
+
             Assert.Equal("MQ201", code)
         }

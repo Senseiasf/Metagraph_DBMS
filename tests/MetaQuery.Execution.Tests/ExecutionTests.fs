@@ -10,9 +10,11 @@ open Xunit
 
 module private TestData =
     let span =
-        { Start = { Line = 1; Column = 1 }
-          End = { Line = 1; Column = 1 }
-          Length = 0 }
+        {
+            Start = { Line = 1; Column = 1 }
+            End = { Line = 1; Column = 1 }
+            Length = 0
+        }
 
     let repository () =
         let path = Path.Combine(__SOURCE_DIRECTORY__, "../../examples/graph.fixture.json")
@@ -25,8 +27,10 @@ module private TestData =
 
     let projection =
         ObjectProjection
-            [ PropertyName "id", Property(Variable(VariableName "s", span), PropertyName "Id", span)
-              PropertyName "name", Property(Variable(VariableName "s", span), PropertyName "Name", span) ]
+            [
+                PropertyName "id", Property(Variable(VariableName "s", span), PropertyName "Id", span)
+                PropertyName "name", Property(Variable(VariableName "s", span), PropertyName "Name", span)
+            ]
 
     let courseFilter =
         Binary(
@@ -40,7 +44,10 @@ module ExecutionTests =
     [<Fact>]
     let SourceAndProject_ReturnAllStudents () =
         let plan = [ TestData.source; PlanOperator.Project TestData.projection ]
-        let result = PlanExecutor.execute (TestData.repository()) Limits.defaults Map.empty plan CancellationToken.None |> fun task -> task.Result
+
+        let result =
+            PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
+            |> fun task -> task.Result
 
         match result with
         | Ok queryResult ->
@@ -50,8 +57,16 @@ module ExecutionTests =
 
     [<Fact>]
     let Filter_UsesValueOpsForEquality () =
-        let plan = [ TestData.source; PlanOperator.Filter TestData.courseFilter; PlanOperator.Project TestData.projection ]
-        let result = PlanExecutor.execute (TestData.repository()) Limits.defaults Map.empty plan CancellationToken.None |> fun task -> task.Result
+        let plan =
+            [
+                TestData.source
+                PlanOperator.Filter TestData.courseFilter
+                PlanOperator.Project TestData.projection
+            ]
+
+        let result =
+            PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
+            |> fun task -> task.Result
 
         match result with
         | Ok queryResult ->
@@ -64,9 +79,16 @@ module ExecutionTests =
     let MissingProperty_ProjectsNullValue () =
         let projection =
             ObjectProjection
-                [ PropertyName "rating", Property(Variable(VariableName "s", TestData.span), PropertyName "Rating", TestData.span) ]
+                [
+                    PropertyName "rating",
+                    Property(Variable(VariableName "s", TestData.span), PropertyName "Rating", TestData.span)
+                ]
+
         let plan = [ TestData.source; PlanOperator.Project projection ]
-        let result = PlanExecutor.execute (TestData.repository()) Limits.defaults Map.empty plan CancellationToken.None |> fun task -> task.Result
+
+        let result =
+            PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
+            |> fun task -> task.Result
 
         match result with
         | Ok queryResult -> Assert.Equal(Scalar NullValue, queryResult.Rows[4][0])
@@ -76,7 +98,10 @@ module ExecutionTests =
     let MaxRows_ReturnsMQ403 () =
         let limits = { Limits.defaults with MaxRows = 1 }
         let plan = [ TestData.source; PlanOperator.Project TestData.projection ]
-        let result = PlanExecutor.execute (TestData.repository()) limits Map.empty plan CancellationToken.None |> fun task -> task.Result
+
+        let result =
+            PlanExecutor.execute (TestData.repository ()) limits Map.empty plan CancellationToken.None
+            |> fun task -> task.Result
 
         match result with
         | Error(ExecutionError.Diagnostic diagnostic) -> Assert.Equal(DiagnosticCodes.MQ403, diagnostic.Code)
@@ -87,7 +112,9 @@ module ExecutionTests =
         task {
             let source = PlanOperator.Source(VariableName "s", ElementType "MissingType")
             let plan = [ source; PlanOperator.Project TestData.projection ]
-            let! result = PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
+
+            let! result =
+                PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan CancellationToken.None
 
             match result with
             | Ok queryResult ->
@@ -99,9 +126,15 @@ module ExecutionTests =
     [<Fact>]
     let MaxSourceRows_PropagatesStorageLimit () =
         task {
-            let limits = { Limits.defaults with MaxSourceRows = 1 }
+            let limits =
+                { Limits.defaults with
+                    MaxSourceRows = 1
+                }
+
             let plan = [ TestData.source; PlanOperator.Project TestData.projection ]
-            let! result = PlanExecutor.execute (TestData.repository ()) limits Map.empty plan CancellationToken.None
+
+            let! result =
+                PlanExecutor.execute (TestData.repository ()) limits Map.empty plan CancellationToken.None
 
             match result with
             | Error(ExecutionError.Storage(LimitExceeded("PageLimit", 1))) -> ()
@@ -113,7 +146,10 @@ module ExecutionTests =
         use cancellation = new CancellationTokenSource()
         cancellation.Cancel()
         let plan = [ TestData.source; PlanOperator.Project TestData.projection ]
-        let result = PlanExecutor.execute (TestData.repository()) Limits.defaults Map.empty plan cancellation.Token |> fun task -> task.Result
+
+        let result =
+            PlanExecutor.execute (TestData.repository ()) Limits.defaults Map.empty plan cancellation.Token
+            |> fun task -> task.Result
 
         match result with
         | Error(ExecutionError.Diagnostic diagnostic) -> Assert.Equal(DiagnosticCodes.MQ406, diagnostic.Code)

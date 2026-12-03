@@ -5,9 +5,11 @@ type SourcePosition = { Line: int; Column: int }
 
 /// A half-open range [Start, End) with a length measured in UTF-16 code units.
 type SourceSpan =
-    { Start: SourcePosition
-      End: SourcePosition
-      Length: int }
+    {
+        Start: SourcePosition
+        End: SourcePosition
+        Length: int
+    }
 
 [<RequireQualifiedAccess>]
 type DiagnosticSeverity =
@@ -17,10 +19,12 @@ type DiagnosticSeverity =
 type DiagnosticCode = DiagnosticCode of string
 
 type Diagnostic =
-    { Code: DiagnosticCode
-      Severity: DiagnosticSeverity
-      Message: string
-      Span: SourceSpan option }
+    {
+        Code: DiagnosticCode
+        Severity: DiagnosticSeverity
+        Message: string
+        Span: SourceSpan option
+    }
 
 [<RequireQualifiedAccess>]
 type DiagnosticCategory =
@@ -70,12 +74,14 @@ module DiagnosticCodes =
     let MQ900 = DiagnosticCode "MQ900"
 
     let private categories =
-        [ DiagnosticCategory.Lexical, [ MQ100; MQ101; MQ102; MQ103 ]
-          DiagnosticCategory.Syntax, [ MQ200; MQ201; MQ202; MQ203 ]
-          DiagnosticCategory.Semantic, [ MQ300; MQ301; MQ302; MQ303; MQ304; MQ305; MQ306; MQ307; MQ308; MQ309 ]
-          DiagnosticCategory.Execution, [ MQ400; MQ401; MQ402; MQ403; MQ404; MQ405; MQ406 ]
-          DiagnosticCategory.Storage, [ MQ500; MQ501; MQ502; MQ503 ]
-          DiagnosticCategory.Internal, [ MQ900 ] ]
+        [
+            DiagnosticCategory.Lexical, [ MQ100; MQ101; MQ102; MQ103 ]
+            DiagnosticCategory.Syntax, [ MQ200; MQ201; MQ202; MQ203 ]
+            DiagnosticCategory.Semantic, [ MQ300; MQ301; MQ302; MQ303; MQ304; MQ305; MQ306; MQ307; MQ308; MQ309 ]
+            DiagnosticCategory.Execution, [ MQ400; MQ401; MQ402; MQ403; MQ404; MQ405; MQ406 ]
+            DiagnosticCategory.Storage, [ MQ500; MQ501; MQ502; MQ503 ]
+            DiagnosticCategory.Internal, [ MQ900 ]
+        ]
         |> List.collect (fun (category, codes) -> codes |> List.map (fun code -> code, category))
         |> Map.ofList
 

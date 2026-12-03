@@ -23,7 +23,9 @@ type GoldenTests() =
     static member PublishedQueries =
         let cases = TheoryData<string>()
 
-        for path in Directory.GetFiles(Examples.queries, "*.mq", SearchOption.TopDirectoryOnly) |> Array.sort do
+        for path in
+            Directory.GetFiles(Examples.queries, "*.mq", SearchOption.TopDirectoryOnly)
+            |> Array.sort do
             cases.Add(Path.GetFileName(path))
 
         cases
@@ -38,13 +40,16 @@ type GoldenTests() =
             let expected = JsonElement.Parse(File.ReadAllText(expectedPath))
 
             let request =
-                { Query = File.ReadAllText(Path.Combine(Examples.queries, fileName))
-                  Parameters = Dictionary<string, JsonElement>() }
+                {
+                    Query = File.ReadAllText(Path.Combine(Examples.queries, fileName))
+                    Parameters = Dictionary<string, JsonElement>()
+                }
 
             let! actual = Examples.engine.Value.Execute(request, CancellationToken.None)
 
             Assert.Equal(expected.GetProperty("ok").GetBoolean(), actual.Ok)
             let expectedColumns = expected.GetProperty("columns")
+
             Assert.True(
                 JsonElement.DeepEquals(expectedColumns, JsonSerializer.SerializeToElement(actual.Columns)),
                 $"{fileName}: expected columns {expectedColumns.GetRawText()}"
@@ -56,6 +61,7 @@ type GoldenTests() =
             for index in 0 .. actual.Rows.Length - 1 do
                 let expectedRow = expectedRows[index]
                 let actualRow = JsonSerializer.SerializeToElement(actual.Rows[index])
+
                 Assert.True(
                     JsonElement.DeepEquals(expectedRow, actualRow),
                     $"{fileName}, row {index + 1}: expected {expectedRow.GetRawText()}, got {actualRow.GetRawText()}"
@@ -70,8 +76,14 @@ type GoldenTests() =
                 let start = expectedDiagnostic.GetProperty("start")
                 let finish = expectedDiagnostic.GetProperty("end")
                 Assert.Equal(expectedDiagnostic.GetProperty("code").GetString(), diagnostic.Code)
-                Assert.Equal(start.GetProperty("line").GetInt32(), diagnostic.Start.Line)
-                Assert.Equal(start.GetProperty("column").GetInt32(), diagnostic.Start.Column)
-                Assert.Equal(finish.GetProperty("line").GetInt32(), diagnostic.End.Line)
-                Assert.Equal(finish.GetProperty("column").GetInt32(), diagnostic.End.Column)
+
+                let assertPosition (expectedPosition: JsonElement) (actualPosition: PositionDto | null) =
+                    match actualPosition with
+                    | null -> Assert.Equal(JsonValueKind.Null, expectedPosition.ValueKind)
+                    | position ->
+                        Assert.Equal(expectedPosition.GetProperty("line").GetInt32(), position.Line)
+                        Assert.Equal(expectedPosition.GetProperty("column").GetInt32(), position.Column)
+
+                assertPosition start diagnostic.Start
+                assertPosition finish diagnostic.End
         }

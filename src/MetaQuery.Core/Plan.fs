@@ -6,9 +6,11 @@ type VariableKind =
     | ScalarVar
 
 type ValidatedQuery =
-    { Ast: QueryAst
-      VariableKinds: Map<VariableName, VariableKind>
-      IsAggregate: bool }
+    {
+        Ast: QueryAst
+        VariableKinds: Map<VariableName, VariableKind>
+        IsAggregate: bool
+    }
 
 [<RequireQualifiedAccess>]
 type PlanOperator =

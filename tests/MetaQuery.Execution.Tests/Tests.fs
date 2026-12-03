@@ -4,5 +4,4 @@ open Xunit
 
 type SmokeTests() =
     [<Fact>]
-    member _.ProjectIsPresent() =
-        Assert.True(true)
+    member _.ProjectIsPresent() = Assert.True(true)

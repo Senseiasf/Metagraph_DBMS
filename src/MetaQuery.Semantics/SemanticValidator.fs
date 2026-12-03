@@ -5,10 +5,12 @@ open MetaQuery.Core
 [<RequireQualifiedAccess>]
 module SemanticValidator =
     let private error code message span =
-        { Code = code
-          Severity = DiagnosticSeverity.Error
-          Message = message
-          Span = Some span }
+        {
+            Code = code
+            Severity = DiagnosticSeverity.Error
+            Message = message
+            Span = Some span
+        }
 
     let private checkFirstSource (query: QueryAst) =
         let invalidSpan =
@@ -31,7 +33,9 @@ module SemanticValidator =
         match Symbols.tryDeclare variable kind symbols with
         | Some updated -> updated, diagnostics
         | None ->
-            let diagnostic = error DiagnosticCodes.MQ301 $"Variable '${name}' is already declared." span
+            let diagnostic =
+                error DiagnosticCodes.MQ301 $"Variable '${name}' is already declared." span
+
             symbols, diagnostic :: diagnostics
 
     let rec private checkExpression symbols diagnostics expression =
@@ -63,7 +67,9 @@ module SemanticValidator =
             declare VariableKind.ScalarVar (symbols, diagnostics) (name, span)
 
     let private checkBindings (query: QueryAst) =
-        let initial = List.fold (declare VariableKind.ScalarVar) (Symbols.empty, []) query.Prolog
+        let initial =
+            List.fold (declare VariableKind.ScalarVar) (Symbols.empty, []) query.Prolog
+
         let symbols, diagnostics = List.fold checkClause initial query.Clauses
         let diagnostics = Option.fold (checkExpression symbols) diagnostics query.Where
 
@@ -103,13 +109,15 @@ module SemanticValidator =
             | ValueProjection _, span -> Some span
             | ObjectProjection fields, _ -> List.tryPick (snd >> unsupportedExpressionSpan) fields
 
-        [ query.Prolog |> List.tryHead |> Option.map snd
-          additionalClauseSpan
-          query.Where |> Option.bind unsupportedExpressionSpan
-          query.OrderBy |> List.tryHead |> Option.map (fun item -> item.Span)
-          unsupportedProjectionSpan
-          query.Limit |> Option.map snd
-          query.Offset |> Option.map snd ]
+        [
+            query.Prolog |> List.tryHead |> Option.map snd
+            additionalClauseSpan
+            query.Where |> Option.bind unsupportedExpressionSpan
+            query.OrderBy |> List.tryHead |> Option.map (fun item -> item.Span)
+            unsupportedProjectionSpan
+            query.Limit |> Option.map snd
+            query.Offset |> Option.map snd
+        ]
         |> List.tryPick id
         |> Option.map (error DiagnosticCodes.MQ202 "This construct is not supported in Phase 1.")
 
@@ -124,6 +132,8 @@ module SemanticValidator =
                 | Some diagnostic -> Error [ diagnostic ]
                 | None ->
                     Ok
-                        { Ast = query
-                          VariableKinds = symbols
-                          IsAggregate = false }
+                        {
+                            Ast = query
+                            VariableKinds = symbols
+                            IsAggregate = false
+                        }

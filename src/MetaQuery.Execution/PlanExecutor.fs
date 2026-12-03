@@ -16,7 +16,8 @@ module PlanExecutor =
         ExecutionError.Diagnostic(ExpressionEvaluator.diagnostic code None message)
 
     let private project ct env expressions =
-        let rec collect values = function
+        let rec collect values =
+            function
             | [] -> Ok(List.rev values)
             | expression :: rest ->
                 match ExpressionEvaluator.evaluateValue env expression with
@@ -26,12 +27,21 @@ module PlanExecutor =
         (ct: CancellationToken).ThrowIfCancellationRequested()
         collect [] expressions
 
-    let private filter env = function
+    let private filter env =
+        function
         | None -> Ok true
         | Some predicate ->
             match ExpressionEvaluator.evaluate env predicate with
             | Ok(Binding.Scalar(BooleanValue includeRow)) -> Ok includeRow
-            | Ok _ -> Error(diagnostic DiagnosticCodes.MQ400 "Filter requires a boolean.")
+            | Ok _ ->
+                Error(
+                    ExecutionError.Diagnostic(
+                        ExpressionEvaluator.diagnostic
+                            DiagnosticCodes.MQ400
+                            (Some(Expression.span predicate))
+                            "Filter requires a boolean."
+                    )
+                )
             | Error error -> Error(ExecutionError.Diagnostic error)
 
     let execute
@@ -56,7 +66,9 @@ module PlanExecutor =
 
                     let initial =
                         parameters
-                        |> Map.fold (fun env name value -> Environment.bind name (Binding.Scalar value) env) Environment.empty
+                        |> Map.fold
+                            (fun env name value -> Environment.bind name (Binding.Scalar value) env)
+                            Environment.empty
 
                     let! source =
                         repository.GetElementsByType(elementType, PageLimit limits.MaxSourceRows, ct).WaitAsync(ct)
@@ -86,7 +98,13 @@ module PlanExecutor =
 
                         match failure with
                         | Some error -> return Error error
-                        | None -> return Ok { Columns = columns; Rows = List.ofSeq rows }
+                        | None ->
+                            return
+                                Ok
+                                    {
+                                        Columns = columns
+                                        Rows = List.ofSeq rows
+                                    }
                 }
 
             try
@@ -95,8 +113,9 @@ module PlanExecutor =
                 match plan with
                 | [ PlanOperator.Source(variable, elementType); PlanOperator.Project projection ] ->
                     return! run variable elementType None projection
-                | [ PlanOperator.Source(variable, elementType); PlanOperator.Filter predicate; PlanOperator.Project projection ] ->
-                    return! run variable elementType (Some predicate) projection
+                | [ PlanOperator.Source(variable, elementType)
+                    PlanOperator.Filter predicate
+                    PlanOperator.Project projection ] -> return! run variable elementType (Some predicate) projection
                 | _ -> return Error(diagnostic DiagnosticCodes.MQ400 "Unsupported plan in the basic executor.")
             with :? OperationCanceledException when ct.IsCancellationRequested ->
                 return Error(diagnostic DiagnosticCodes.MQ406 "Execution cancelled.")

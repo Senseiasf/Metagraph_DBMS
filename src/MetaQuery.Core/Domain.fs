@@ -6,18 +6,24 @@ type Direction =
     | AnyDirection
 
 type Element =
-    { Id: ElementId
-      Type: ElementType
-      Properties: Map<PropertyName, PropertyValue>
-      ParentId: ElementId option }
+    {
+        Id: ElementId
+        Type: ElementType
+        Properties: Map<PropertyName, PropertyValue>
+        ParentId: ElementId option
+    }
 
 type Relation =
-    { Id: RelationId
-      Type: RelationType
-      From: ElementId
-      To: ElementId
-      Properties: Map<PropertyName, PropertyValue> }
+    {
+        Id: RelationId
+        Type: RelationType
+        From: ElementId
+        To: ElementId
+        Properties: Map<PropertyName, PropertyValue>
+    }
 
 type GraphSnapshot =
-    { Elements: Map<ElementId, Element>
-      Relations: Relation list }
+    {
+        Elements: Map<ElementId, Element>
+        Relations: Relation list
+    }
