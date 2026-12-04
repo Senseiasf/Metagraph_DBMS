@@ -67,21 +67,24 @@
 
 **Цель этапа:** весь язык v0.1 работает на `InMemory` через CLI, golden-тесты и REST API; веб-песочница подключена к живому API; всё поднимается одной командой `docker compose up`.
 
+Подробное [задание второй волны](docs_06_phase_2_tasks_md.md) определяет входные артефакты, владельцев общих файлов и порядок интеграции. Рабочие ветки создаются от `origin/feat/task1`. Задание, снимок OpenAPI и матрица QA публикуются в `docs/plan`.
+
 - **Поток 2.1 — Полный язык v0.1:**
   - `2.1A` (**БЭ1**): полный парсер по EBNF (`neighbors`, `children`, `descendants`, `let`, `order by`, `limit`/`offset`, `declare variable external`, арифметика, приоритеты `not`/`and`/`or`, отклонение неподдерживаемого с `MQ202`) + полный `ExpressionEvaluator` (`contains`, `dateTime`, арифметика, правила `null`).
   - `2.1B` (**АР**): полный семантический анализ (`MQ300–MQ309`, `MQ203`) и полный `Planner` (все операторы плана).
-  - `2.1C` (**БЭ2**): полный `PlanExecutor` (пакетная навигация `Expand`, `Compute`, `Sort` с устойчивостью и `null`, `Aggregate` включая пустую выборку, `Offset`/`Limit`, все лимиты `MQ403–MQ406`).
+  - `2.1C` (**БЭ2**): полный `PlanExecutor` (пакетные `neighbors` и `children`, `descendants` по уникальным корням пачки, `Compute`, устойчивый `Sort`, `Aggregate`, `Offset`/`Limit`), лимиты строк и глубины, поддержка отмены.
 - **Поток 2.2 — REST API и Docker:**
-  - `2.2A` (**БЭ3**): `MetaQuery.Api` (Minimal API: `POST /api/v1/query`, `GET /api/v1/examples`, `/health/live`, `/health/ready`, `/openapi/v1.json`, раздача `wwwroot`, коды `200/400/413/422/503/500`) + `MetaQuery.Api.Tests` (включая сверку с `docs/api/openapi.json`).
-  - `2.2B` (**ТЛ**): multi-stage `Dockerfile` (сборка .NET + Vite `wwwroot`, non-root user), `docker-compose.yml` с healthcheck и наполнение 12+ готовых примеров с `expected/*.json`.
+  - `2.2A` (**БЭ3**): `MetaQuery.Api` (Minimal API, OpenAPI, health, раздача `wwwroot`), подключение новых правил в `QueryService` для CLI и HTTP, интеграционные тесты и сверка со снимком OpenAPI.
+  - `2.2B` (**ТЛ**): подготовка общих файлов и CI, multi-stage `Dockerfile` (.NET + Vite, non-root), `docker-compose.yml` с healthcheck и 12+ позитивных примеров с `expected/*.json`.
 - **Поток 2.3 — Песочница, golden-набор и справочник:**
   - `2.3A` (**ФР**): `MetaQuery.Web` (React + TypeScript + Vite + Monaco Editor): редактор с подсветкой маркеров ошибок, список примеров, ввод параметров, таблица результата, работа с `POST /api/v1/query` и `GET /api/v1/examples`.
-  - `2.3B` (**QA**): негативные примеры `MQ100–MQ309` и `MQ202`, прогон `MetaQuery.Golden.Tests` на всём наборе, тесты на пакетные вызовы (`NavigationBatchSize`) и лимиты.
-  - `2.3C` (**ТП**): написание справочника языка `docs/language-reference.md` по спецификации и готовым примерам.
+  - `2.3B` (**QA**): негативные golden-примеры `MQ100–MQ103`, `MQ200–MQ203`, `MQ300–MQ309`, `MQ400–MQ402`, поддержка параметров в golden-наборе, проверка покрытия пакетных вызовов и лимитов по тестам БЭ2 и БЭ3.
+  - `2.3C` (**ТП**): `docs/api-reference.md` по OpenAPI и руководство по подключению через REST и `IMetaQueryEngine`.
 
 **Критерии приёмки Этапа 2:**
-1. Все 12+ позитивных и все негативные примеры (`MQ100–MQ406`) проходят в `MetaQuery.Golden.Tests`.
-2. `docker compose up --build --detach --wait` поднимает API + веб-песочницу, сценарий выполняется в браузере.
+1. Сборка, тесты и проверка Fantomas проходят на интеграционной ветке. Golden-набор проверяет 12+ позитивных примеров и ошибки запроса из `2.3B`.
+2. Лимиты строк и глубины (`MQ403`/`MQ404`) проверяются в тестах исполнения и маппинга движка. Таймаут и отмена (`MQ405`/`MQ406`) проверяются на управляемом репозитории в тестах движка. Ошибки HTTP и OpenAPI проверяются в `MetaQuery.Api.Tests`.
+3. `docker compose up --build --detach --wait` поднимает API + веб-песочницу, сценарий выполняется в браузере.
 
 ---
 
@@ -96,11 +99,11 @@
 - **Поток 3.2 — Синхронизация контрактов и синтаксиса:**
   - `3.2A` (**БЭ1**): адаптация `Tokens.fs` и `Parser.fs`, если выданный синтаксис отличается от черновика v0.1 (или доработка краевых случаев парсера и сообщений об ошибках).
   - `3.2B` (**АР**): актуализация `docs/02_ARCHITECTURE.md` и `docs/04_LANGUAGE_SPEC.md` по фактическим ответам команды ядра и интеграционной платформы.
-- **Поток 3.3 — Наблюдаемость, полировка UI и документация API:**
+- **Поток 3.3 — Наблюдаемость, полировка UI и справочник языка:**
   - `3.3A` (**ТЛ**): структурированные логи `ILogger` (хеш и длина запроса, без записи сырого текста), `X-Request-Id` (`correlationId`), OpenTelemetry (трейсы + метрики), интеграция в общий `docker-compose.yml` платформы.
   - `3.3B` (**БЭ3**): полный набор тестов `MetaQuery.Api.Tests` на `503`/`500`/`413`, `Retry-After` и `correlationId`; поддержка `--provider metagraph` в CLI.
   - `3.3C` (**ФР**): полировка песочницы (отображение `timingsMs`, экспорт результата в JSON/CSV, обработка `503`).
-  - `3.3D` (**ТП**): `docs/api-reference.md` и раздел «Как подключить MetaQuery» в `README.md`.
+  - `3.3D` (**ТП**): `docs/language-reference.md` по уточнённому синтаксису и готовым примерам. Обновление API-референса по результатам интеграции.
 
 **Критерии приёмки Этапа 3:**
 1. Один и тот же набор контрактных тестов проходит на `InMemoryGraphRepository` и `MetagraphRepository`.
