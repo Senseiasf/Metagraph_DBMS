@@ -79,7 +79,7 @@ module Lexer =
             Length = length
         }
 
-    let tokenize (input: string) : Result<Token list, Diagnostic list> =
+    let private scanTokens forParser (input: string) : Result<Token list, Diagnostic list> =
         let text = input
         let len = text.Length
 
@@ -253,10 +253,12 @@ module Lexer =
                     if isDecimal then
                         match Decimal.TryParse(raw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
                         | true, value -> Ok(TokenKind.DecimalLiteral value)
+                        | false, _ when forParser -> Ok(TokenKind.OutOfRangeNumber raw)
                         | _ -> Error $"Decimal literal '{raw}' is out of range."
                     else
                         match Int64.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture) with
                         | true, value -> Ok(TokenKind.IntLiteral value)
+                        | false, _ when forParser -> Ok(TokenKind.OutOfRangeNumber raw)
                         | _ -> Error $"Integer literal '{raw}' is out of range."
 
                 match parsed with
@@ -371,6 +373,16 @@ module Lexer =
                             | ';' -> Some TokenKind.Semicolon
                             | ':' -> Some TokenKind.Colon
                             | '.' -> Some TokenKind.Dot
+                            | '@' when
+                                forParser
+                                && (identifierEnd text (idx + 1) > idx + 1 || (idx + 1 < len && text[idx + 1] = '*'))
+                                ->
+                                Some(TokenKind.UnsupportedSymbol c)
+                            | '/'
+                            | '['
+                            | ']'
+                            | '?'
+                            | '|' when forParser -> Some(TokenKind.UnsupportedSymbol c)
                             | _ -> None
 
                         match oneCharKind with
@@ -386,3 +398,7 @@ module Lexer =
                             Error [ diagnostic DiagnosticCodes.MQ101 $"Unexpected character '{c}'." span ]
 
         scan 0 1 1 []
+
+    let tokenize input = scanTokens false input
+
+    let internal tokenizeForParser input = scanTokens true input
