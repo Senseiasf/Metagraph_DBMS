@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOCS_REVISION: 906bdfdd90ab59c384ac74f0d137047103255d45
+
 jobs:
   dotnet:
     runs-on: ubuntu-latest
@@ -16,6 +19,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Extract pinned OpenAPI snapshot
+        run: |
+          git fetch --no-tags --depth=1 origin "$DOCS_REVISION"
+          mkdir -p docs/api
+          git show "$DOCS_REVISION:docs/api/openapi.json" > docs/api/openapi.json
+          test -s docs/api/openapi.json
       - run: dotnet restore MetaQuery.sln
       - run: dotnet build MetaQuery.sln --configuration Release --no-restore -m:1
       - run: dotnet test MetaQuery.sln --configuration Release --no-build -m:1

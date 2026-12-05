@@ -1,0 +1,5 @@
+for $c in elements("Computer")
+for $u in children($c, "Upgrade")
+where $u.Date >= dateTime("2026-02-01T00:00:00+03:00")
+order by $u.Date ascending
+return { computer: $c.Name, date: $u.Date, description: $u.Description }

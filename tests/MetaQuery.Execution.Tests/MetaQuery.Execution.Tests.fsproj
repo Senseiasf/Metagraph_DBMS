@@ -17,5 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ExecutionTests.fs" />
+    <Compile Include="ExpressionEvaluatorTests.fs" Condition="Exists('ExpressionEvaluatorTests.fs')" />
+    <Compile Include="PlanExecutorTests.fs" Condition="Exists('PlanExecutorTests.fs')" />
   </ItemGroup>
 </Project>

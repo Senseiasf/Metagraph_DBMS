@@ -1,0 +1,3 @@
+for $s in elements("Student")
+where $s.Rating = null
+return { id: $s.Id, name: $s.Name, rating: $s.Rating }

@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "columns": ["id", "name", "rating"],
+  "rows": [["s-5", "Смирнов", null]],
+  "diagnostics": []
+}
