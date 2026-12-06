@@ -265,3 +265,331 @@ module ParserTests =
                     }
             )
         |> ignore
+
+    let private assertRange line startColumn endColumn (span: SourceSpan) =
+        Assert.Equal(
+            {
+                Start = { Line = line; Column = startColumn }
+                End = { Line = line; Column = endColumn }
+                Length = endColumn - startColumn
+            },
+            span
+        )
+
+    [<Fact>]
+    let ``Parses a full query with declarations clauses and pagination`` () =
+        let query =
+            "  (: leading comment :)\r\n"
+            + "declare variable $course external;\r\n"
+            + "declare variable $minimum external;\r\n"
+            + "for $d in elements('Department')\r\n"
+            + "let $floor := $minimum + 1\r\n"
+            + "for $s in descendants($d, 'Student')\r\n"
+            + "where $s.Course = $course\r\n"
+            + "order by $s.Rating descending, $s.Name ascending, $s.Id\r\n"
+            + "return { name: $s.Name, extra: { score: $s.Rating, }, }\r\n"
+            + "limit 5 offset 2 (: trailing comment :)"
+
+        let ast = expectAst query
+
+        match ast.Prolog with
+        | [ VariableName "course", first; VariableName "minimum", second ] ->
+            assertRange 2 1 35 first
+            assertRange 3 1 36 second
+        | other -> failwithf "Unexpected prolog: %A" other
+
+        match ast.Clauses with
+        | [ ForClause(VariableName "d", RootElements(ElementType "Department", _), _)
+            LetClause(VariableName "floor",
+                      Binary(BinaryOperator.Add, Variable(VariableName "minimum", _), Literal(IntegerValue 1L, _), _),
+                      letSpan)
+            ForClause(VariableName "s", Step(VariableName "d", Axis.Descendants, Some "Student", sourceSpan), clauseSpan) ] ->
+            assertRange 5 1 27 letSpan
+            assertRange 6 11 37 sourceSpan
+            assertRange 6 1 37 clauseSpan
+        | other -> failwithf "Unexpected clauses: %A" other
+
+        match ast.Where with
+        | Some(Binary(BinaryOperator.Equal,
+                      Property(_, PropertyName "Course", _),
+                      Variable(VariableName "course", _),
+                      span)) -> assertRange 7 7 26 span
+        | other -> failwithf "Unexpected predicate: %A" other
+
+        match ast.OrderBy with
+        | [ {
+                Expression = Property(_, PropertyName "Rating", _)
+                Descending = true
+                Span = ratingSpan
+            }
+            {
+                Expression = Property(_, PropertyName "Name", _)
+                Descending = false
+                Span = nameSpan
+            }
+            {
+                Expression = Property(_, PropertyName "Id", _)
+                Descending = false
+                Span = idSpan
+            } ] ->
+            assertRange 8 10 30 ratingSpan
+            assertRange 8 32 49 nameSpan
+            assertRange 8 51 56 idSpan
+        | other -> failwithf "Unexpected sort keys: %A" other
+
+        match ast.Return with
+        | ObjectProjection [ PropertyName "name", Property(_, PropertyName "Name", _)
+                             PropertyName "extra",
+                             ObjectLiteral([ PropertyName "score", Property(_, PropertyName "Rating", _) ], nestedSpan) ],
+          projectionSpan ->
+            assertRange 9 32 53 nestedSpan
+            assertRange 9 1 56 projectionSpan
+        | other -> failwithf "Unexpected projection: %A" other
+
+        match ast.Limit, ast.Offset with
+        | Some(5, limitSpan), Some(2, offsetSpan) ->
+            assertRange 10 1 8 limitSpan
+            assertRange 10 9 17 offsetSpan
+        | other -> failwithf "Unexpected pagination: %A" other
+
+        Assert.Equal({ Line = 2; Column = 1 }, ast.Span.Start)
+        Assert.Equal({ Line = 10; Column = 17 }, ast.Span.End)
+        let start = query.IndexOf("declare", System.StringComparison.Ordinal)
+        let finish = query.IndexOf(" (: trailing", System.StringComparison.Ordinal)
+        Assert.Equal(finish - start, ast.Span.Length)
+
+    [<Theory>]
+    [<InlineData("neighbors($s, 'ENROLLED_IN', out)", "Outgoing", "ENROLLED_IN")>]
+    [<InlineData("neighbors($s, in)", "Incoming", null)>]
+    [<InlineData("neighbors($s, 'ENROLLED_IN', any)", "AnyDirection", "ENROLLED_IN")>]
+    [<InlineData("children($s)", "Children", null)>]
+    [<InlineData("children($s, 'Student')", "Children", "Student")>]
+    [<InlineData("descendants($s)", "Descendants", null)>]
+    [<InlineData("descendants($s, 'Student')", "Descendants", "Student")>]
+    let ``Parses navigation arguments and spans`` (source: string, direction: string, name: string | null) =
+        let query = $"for $s in elements('Student')\nfor $t in {source}\nreturn $t.Id"
+        let ast = expectAst query
+
+        match ast.Clauses with
+        | [ ForClause(_, RootElements _, _); ForClause(VariableName "t", Step(VariableName "s", axis, filter, span), _) ] ->
+            Assert.Equal(direction, string axis)
+            Assert.Equal(Option.ofObj name, filter)
+            assertRange 2 11 (11 + source.Length) span
+        | other -> failwithf "Unexpected navigation: %A" other
+
+    [<Fact>]
+    let ``Later for clauses also accept elements`` () =
+        let ast =
+            expectAst "for $s in elements('Student') for $d in elements('Discipline') return $d.Id"
+
+        match ast.Clauses with
+        | [ ForClause(VariableName "s", RootElements(ElementType "Student", _), _)
+            ForClause(VariableName "d", RootElements(ElementType "Discipline", _), _) ] -> ()
+        | other -> failwithf "Unexpected clauses: %A" other
+
+    [<Fact>]
+    let ``Expressions obey precedence through boolean numeric and member operators`` () =
+        let query =
+            "for $s in elements('Student')\nreturn not $x = $y and -$s.Score + 2 * 3 div 4 mod 2 >= 1 or false"
+
+        let ast = expectAst query
+
+        match fst ast.Return with
+        | ValueProjection(Binary(BinaryOperator.Or,
+                                 Binary(BinaryOperator.And,
+                                        Unary(UnaryOperator.Not,
+                                              Binary(BinaryOperator.Equal,
+                                                     Variable(VariableName "x", _),
+                                                     Variable(VariableName "y", _),
+                                                     _),
+                                              notSpan),
+                                        comparison,
+                                        _),
+                                 Literal(BooleanValue false, _),
+                                 span)) ->
+            assertRange 2 8 19 notSpan
+            assertRange 2 8 67 span
+
+            match comparison with
+            | Binary(BinaryOperator.GreaterOrEqual,
+                     Binary(BinaryOperator.Add,
+                            Unary(UnaryOperator.Negate,
+                                  Property(Variable(VariableName "s", _), PropertyName "Score", _),
+                                  _),
+                            right,
+                            _),
+                     Literal(IntegerValue 1L, _),
+                     _) ->
+                match right with
+                | Binary(BinaryOperator.Modulo,
+                         Binary(BinaryOperator.Divide,
+                                Binary(BinaryOperator.Multiply,
+                                       Literal(IntegerValue 2L, _),
+                                       Literal(IntegerValue 3L, _),
+                                       _),
+                                Literal(IntegerValue 4L, _),
+                                _),
+                         Literal(IntegerValue 2L, _),
+                         _) -> ()
+                | other -> failwithf "Unexpected multiplicative grouping: %A" other
+            | other -> failwithf "Unexpected arithmetic grouping: %A" other
+        | other -> failwithf "Unexpected boolean grouping: %A" other
+
+    [<Fact>]
+    let ``Function calls can be scalar aggregate projections and appear in expressions`` () =
+        let ast =
+            expectAst "for $s in elements('Student')\nreturn count($s) + custom() - sum($s.Rating)"
+
+        match fst ast.Return with
+        | ValueProjection(Binary(BinaryOperator.Subtract,
+                                 Binary(BinaryOperator.Add,
+                                        FunctionCall(FunctionName "count",
+                                                     [ Variable(VariableName "s", _) ],
+                                                     functionSpan),
+                                        FunctionCall(FunctionName "custom", [], _),
+                                        _),
+                                 FunctionCall(FunctionName "sum", [ Property(_, PropertyName "Rating", _) ], _),
+                                 _)) -> assertRange 2 8 17 functionSpan
+        | other -> failwithf "Unexpected projection: %A" other
+
+    [<Theory>]
+    [<InlineData("group by $s.Course\nreturn 1", 1, 6)>]
+    [<InlineData("return if ($s.Course = 2) then 1 else 2", 8, 10)>]
+    [<InlineData("return some $x in $s satisfies true", 8, 12)>]
+    [<InlineData("return every $x in $s satisfies true", 8, 13)>]
+    [<InlineData("return $s.Course cast as xs:integer", 18, 22)>]
+    [<InlineData("return $s.Course instance of xs:integer", 18, 26)>]
+    [<InlineData("return typeswitch ($s.Course) default return 1", 8, 18)>]
+    [<InlineData("return 1 eq 2", 10, 12)>]
+    [<InlineData("return 1 ne 2", 10, 12)>]
+    [<InlineData("return 1 lt 2", 10, 12)>]
+    [<InlineData("return 1 le 2", 10, 12)>]
+    [<InlineData("return 1 gt 2", 10, 12)>]
+    [<InlineData("return 1 ge 2", 10, 12)>]
+    [<InlineData("return 1 to 5", 10, 12)>]
+    [<InlineData("return @attr", 8, 9)>]
+    [<InlineData("return $s/@attr", 10, 11)>]
+    [<InlineData("return $s[1]", 10, 11)>]
+    [<InlineData("return child::item", 8, 13)>]
+    [<InlineData("return section/title", 8, 15)>]
+    [<InlineData("return <node/>", 8, 9)>]
+    [<InlineData("return <return/>", 8, 9)>]
+    [<InlineData("return element foo { 'text' }", 8, 15)>]
+    [<InlineData("return attribute ns:return { 'value' }", 8, 17)>]
+    [<InlineData("return processing-instruction target { 'value' }", 8, 18)>]
+    [<InlineData("return (for $x in elements('Student') return $x.Id)", 9, 12)>]
+    [<InlineData("for $p at $index in children($s) return 1", 8, 10)>]
+    [<InlineData("for $p as xs:string in children($s) return 1", 8, 10)>]
+    [<InlineData("for $p, $q in children($s) return 1", 7, 8)>]
+    [<InlineData("for $p in children($s), $q in children($s) return 1", 23, 24)>]
+    [<InlineData("for $p in $s/item return 1", 11, 13)>]
+    let ``Reports unsupported constructs at the starting token`` (body, startColumn, endColumn) =
+        let diagnostic = expectSingleError ("for $s in elements('Student')\r\n" + body)
+
+        Assert.Equal(DiagnosticCodes.MQ202, diagnostic.Code)
+        Assert.Contains("не поддерживается", diagnostic.Message)
+        assertRange 2 startColumn endColumn (Option.get diagnostic.Span)
+
+    [<Theory>]
+    [<InlineData("import module namespace m = 'module';", 7)>]
+    [<InlineData("declare function custom() { 1 };", 8)>]
+    [<InlineData("module namespace m = 'module';", 7)>]
+    [<InlineData("update insert $s into $d", 7)>]
+    [<InlineData("insert node <node/> into $d", 7)>]
+    [<InlineData("MATCH (n)-[:LINK]->(m) RETURN m", 6)>]
+    [<InlineData("SELECT ?s WHERE { ?s ?p ?o }", 7)>]
+    [<InlineData("element foo { 'text' }", 8)>]
+    let ``Reports unsupported query forms before a FLWOR`` (query, endColumn) =
+        let diagnostic = expectSingleError query
+        Assert.Equal(DiagnosticCodes.MQ202, diagnostic.Code)
+        assertRange 1 1 endColumn (Option.get diagnostic.Span)
+
+    [<Fact>]
+    let ``Unsupported words remain identifiers inside properties variables fields and calls`` () =
+        let ast =
+            expectAst (
+                "for $eq in elements('Student') (: group by :) return { group: $eq.eq, at: as('update'), "
+                + "conditional: if(1), variant: typeswitch(2), changes: update(3), if: 'if then else @attr' }"
+            )
+
+        match fst ast.Return with
+        | ObjectProjection [ PropertyName "group", Property(Variable(VariableName "eq", _), PropertyName "eq", _)
+                             PropertyName "at", FunctionCall(FunctionName "as", [ Literal(StringValue "update", _) ], _)
+                             PropertyName "conditional",
+                             FunctionCall(FunctionName "if", [ Literal(IntegerValue 1L, _) ], _)
+                             PropertyName "variant",
+                             FunctionCall(FunctionName "typeswitch", [ Literal(IntegerValue 2L, _) ], _)
+                             PropertyName "changes",
+                             FunctionCall(FunctionName "update", [ Literal(IntegerValue 3L, _) ], _)
+                             PropertyName "if", Literal(StringValue "if then else @attr", _) ] -> ()
+        | other -> failwithf "Unexpected projection: %A" other
+
+    [<Theory>]
+    [<InlineData("limit 2147483648", 7, 17)>]
+    [<InlineData("limit 1.0", 7, 10)>]
+    [<InlineData("limit 99999999999999999999999", 7, 30)>]
+    [<InlineData("offset -2147483649", 8, 19)>]
+    [<InlineData("offset -1.5", 8, 12)>]
+    [<InlineData("offset 99999999999999999999999999999999.1", 8, 42)>]
+    let ``Reports MQ308 for decimal and overflowing pagination with exact range`` (pagination, startColumn, endColumn) =
+        let diagnostic =
+            expectSingleError ("for $s in elements('Student')\nreturn 1\n" + pagination)
+
+        Assert.Equal(DiagnosticCodes.MQ308, diagnostic.Code)
+        assertRange 3 startColumn endColumn (Option.get diagnostic.Span)
+
+    [<Fact>]
+    let ``Preserves signed pagination boundaries for semantic validation`` () =
+        let ast =
+            expectAst "for $s in elements('Student')\nreturn 1\nlimit 2147483647 offset -2147483648"
+
+        match ast.Limit, ast.Offset with
+        | Some(2147483647, limitSpan), Some(-2147483648, offsetSpan) ->
+            assertRange 3 1 17 limitSpan
+            assertRange 3 18 36 offsetSpan
+        | other -> failwithf "Unexpected pagination: %A" other
+
+        let offsetOnly = expectAst "for $s in elements('Student') return 1 offset -1"
+        Assert.Equal(None, offsetOnly.Limit)
+        Assert.Equal(Some -1, Option.map fst offsetOnly.Offset)
+
+    [<Theory>]
+    [<InlineData("limit", "MQ201", 6, 6)>]
+    [<InlineData("limit -", "MQ201", 8, 8)>]
+    [<InlineData("offset 'one'", "MQ200", 8, 13)>]
+    [<InlineData("offset 1 limit 2", "MQ200", 10, 15)>]
+    let ``Rejects missing nonnumeric or out of order pagination`` (pagination, code, startColumn, endColumn) =
+        let diagnostic =
+            expectSingleError ("for $s in elements('Student')\nreturn 1\n" + pagination)
+
+        Assert.Equal(DiagnosticCode code, diagnostic.Code)
+        assertRange 3 startColumn endColumn (Option.get diagnostic.Span)
+
+    [<Fact>]
+    let ``Overflowing expression literal retains MQ103`` () =
+        let diagnostic =
+            expectSingleError "for $s in elements('Student')\nreturn 9223372036854775808"
+
+        Assert.Equal(DiagnosticCodes.MQ103, diagnostic.Code)
+        assertRange 2 8 27 (Option.get diagnostic.Span)
+
+    [<Fact>]
+    let ``Rejects a navigation source in the first for`` () =
+        let diagnostic = expectSingleError "for $s in children($d) return 1"
+        Assert.Equal(DiagnosticCodes.MQ200, diagnostic.Code)
+        assertRange 1 11 19 (Option.get diagnostic.Span)
+
+    [<Fact>]
+    let ``Deeply nested parentheses do not exhaust the process stack`` () =
+        let depth = 9800
+
+        let query =
+            $"for $s in elements('Student') return {System.String('(', depth)}1{System.String(')', depth)}"
+
+        match Parser.parse query with
+        | Ok parsed ->
+            match fst parsed.Return with
+            | ValueProjection(Literal(IntegerValue 1L, _)) -> ()
+            | other -> failwithf "Unexpected projection: %A" other
+        | Error [ diagnostic ] -> Assert.Equal(DiagnosticCodes.MQ203, diagnostic.Code)
+        | Error other -> failwithf "Unexpected diagnostics: %A" other

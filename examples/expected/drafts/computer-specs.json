@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "columns": ["name", "processor", "specs"],
+  "rows": [
+    ["Сервер ИУ5", { "name": "Intel Xeon" }, { "op": "Linux", "hdd": 1000 }],
+    ["Рабочая станция ИУ5", { "name": "AMD Ryzen" }, { "op": "Windows", "hdd": 512 }],
+    ["Сервер ИУ9", { "name": "Intel Xeon" }, { "op": "Linux", "hdd": 2000 }]
+  ],
+  "diagnostics": []
+}

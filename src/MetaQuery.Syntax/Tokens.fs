@@ -39,6 +39,7 @@ type TokenKind =
     | StringLiteral of string
     | IntLiteral of int64
     | DecimalLiteral of decimal
+    | OutOfRangeNumber of string
     // Operators
     | Assign
     | Equal
@@ -59,6 +60,7 @@ type TokenKind =
     | Semicolon
     | Colon
     | Dot
+    | UnsupportedSymbol of char
     | Eof
 
 type Token = { Kind: TokenKind; Span: SourceSpan }

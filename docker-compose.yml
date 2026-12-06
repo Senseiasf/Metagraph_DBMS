@@ -1,0 +1,10 @@
+services:
+  metaquery:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      MetaQuery__Storage__Provider: InMemory
+      MetaQuery__Storage__FixturePath: /app/examples/graph.fixture.json
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://localhost:8080/health/ready"]
