@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ304",
+      "severity": "error",
+      "message": "Navigation requires an element variable, but '$name' is scalar.",
+      "start": {
+        "line": 3,
+        "column": 11
+      },
+      "end": {
+        "line": 3,
+        "column": 32
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ309",
+      "severity": "error",
+      "message": "Order by is unavailable for aggregate queries.",
+      "start": {
+        "line": 2,
+        "column": 10
+      },
+      "end": {
+        "line": 2,
+        "column": 27
+      }
+    }
+  ]
+}

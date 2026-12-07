@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ103",
+      "severity": "error",
+      "message": "Numeric literal '99999999999999999999' is out of range.",
+      "start": {
+        "line": 2,
+        "column": 19
+      },
+      "end": {
+        "line": 2,
+        "column": 39
+      }
+    }
+  ]
+}

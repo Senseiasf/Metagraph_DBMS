@@ -1,0 +1,3 @@
+for $s in elements("Student")
+where $s.Course = 99999999999999999999
+return { id: $s.Id }

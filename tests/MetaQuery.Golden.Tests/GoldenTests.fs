@@ -39,10 +39,22 @@ type GoldenTests() =
             Assert.True(File.Exists(expectedPath), $"Missing expected result for {fileName}: {expectedPath}")
             let expected = JsonElement.Parse(File.ReadAllText(expectedPath))
 
+            let queryPath = Path.Combine(Examples.queries, fileName)
+            let paramsPath =
+                Path.Combine(Examples.queries, $"{Path.GetFileNameWithoutExtension(fileName)}.params.json")
+
+            let parameters =
+                if File.Exists(paramsPath) then
+                    JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(paramsPath))
+                    |> Option.ofObj
+                    |> Option.defaultWith Dictionary<string, JsonElement>
+                else
+                    Dictionary<string, JsonElement>()
+
             let request =
                 {
-                    Query = File.ReadAllText(Path.Combine(Examples.queries, fileName))
-                    Parameters = Dictionary<string, JsonElement>()
+                    Query = File.ReadAllText(queryPath)
+                    Parameters = parameters
                 }
 
             let! actual = Examples.engine.Value.Execute(request, CancellationToken.None)

@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ202",
+      "severity": "error",
+      "message": "Конструкция «eq» не поддерживается в MetaQuery v0.1.",
+      "start": {
+        "line": 2,
+        "column": 17
+      },
+      "end": {
+        "line": 2,
+        "column": 19
+      }
+    }
+  ]
+}

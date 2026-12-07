@@ -59,6 +59,23 @@ module CliTests =
         Assert.Contains("--fixture requires a non-empty path.", error)
 
     [<Fact>]
+    let InvalidParameterFormat_ExitsWithUsageError () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--file"
+                    "examples/queries/students-course.mq"
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "invalid"
+                ]
+
+        Assert.Equal(1, exitCode)
+        Assert.Equal("", output)
+        Assert.Contains("Parameter must have the form name=value.", error)
+
+    [<Fact>]
     let NonBooleanFilter_ReturnsSpanOfPredicate () =
         let query = "for $s in elements('Student')\nwhere $s.Course\nreturn { id: $s.Id }"
 
