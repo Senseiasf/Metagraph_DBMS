@@ -2,7 +2,7 @@
 
 Документ сопоставляет каждую строку матрицы тестирования из [docs/05_REPO_AND_QA.md](05_REPO_AND_QA.md) (раздел 5.2) с целевым тест-проектом, конкретными тестами, файлами фикстур/примеров, командами проверки и текущим статусом готовности.
 
-Матрица отражает покрытие первой волны. В колонке «Оставшаяся работа» указаны этапы, которые дополняют текущее покрытие.
+Матрица отражает фактическое покрытие после интеграции `2.1A`, `2.1B`, `2.2B` и выполнения задач QA `2.3B`. В колонке «Оставшаяся работа» указаны этапы/задачи, которые ещё не влиты в текущую ветку (`2.1C`, `2.2A`, Этап 3).
 
 ---
 
@@ -18,21 +18,21 @@
 | **Core.Tests:** `5 div 2 = 2.5m` (`Integer div Integer -> Decimal`) и деление на `0` | `tests/MetaQuery.Core.Tests` | `ValueOpsTests.Divide_IntegersYieldDecimal`, `DivisionAndModulo_ByZeroReturnError` | — (unit-тесты) | Выполнено | — |
 | **Core.Tests:** все коды диагностики `MQ100–MQ900` и классификатор | `tests/MetaQuery.Core.Tests` | `DiagnosticsTests.AllCodes_AreDefinedAndClassified` | — (unit-тесты) | Выполнено | — |
 | **Core.Tests:** валидация `Limits` (`> 0` и значения по умолчанию из §2.5) | `tests/MetaQuery.Core.Tests` | `LimitsTests.Defaults_MatchTheArchitecture`, `Validate_AcceptsOneForEveryLimit`, `Validate_ReportsEveryNonPositiveLimit` | — (unit-тесты) | Выполнено | — |
-| **Syntax.Tests:** все источники (`elements`, `neighbors`, `children`, `descendants`) и `let` | `tests/MetaQuery.Syntax.Tests` | `ParserTests.Parses students-course query into expected QueryAst` | `examples/queries/students-course.mq`, `examples/queries/drafts/*.mq` | Покрыт базовый запрос с elements | 2.1A |
-| **Syntax.Tests:** приоритеты операторов (`not $a = $b`, неассоциативность сравнений `a = b = c`) | `tests/MetaQuery.Syntax.Tests` | `ParserTests.Rejects chained non-associative comparison with MQ200` | `examples/queries/drafts/negative/mq200-non-assoc-comparison.mq` | Проверена неассоциативность сравнений | 2.1A |
+| **Syntax.Tests:** все источники (`elements`, `neighbors`, `children`, `descendants`) и `let` | `tests/MetaQuery.Syntax.Tests` | `ParserTests` (93 теста в `MetaQuery.Syntax.Tests`) | `examples/queries/students-course.mq`, `examples/queries/drafts/*.mq` | Выполнено (`2.1A`) | — |
+| **Syntax.Tests:** приоритеты операторов (`not $a = $b`, неассоциативность сравнений `a = b = c`) | `tests/MetaQuery.Syntax.Tests` | `ParserTests` (приоритеты, неассоциативность, `Int32` overflow) | `examples/queries/err-mq200-non-assoc-comparison.mq` | Выполнено (`2.1A`) | — |
 | **Syntax.Tests:** вложенные комментарии `(: (: ... :) :)`, Unicode, обе кавычки `"..."`/`'...'` | `tests/MetaQuery.Syntax.Tests` | `LexerTests: Tokenizes variables, Unicode identifiers, numbers, operators, and delimiters`, `Tokenizes double-quoted and single-quoted strings with escapes`, `Skips nested comments and preserves UTF-16 line and column coordinates` | — (unit-тесты) | Выполнено | — |
-| **Syntax.Tests:** `MQ100–MQ103`, `MQ200–MQ202` с точными `Line`/`Column` (UTF-16, с 1) и строгим `EOF` | `tests/MetaQuery.Syntax.Tests` | `LexerTests`, `ParserTests` | `examples/queries/drafts/negative/mq100-*.mq`..`mq202-*.mq` | Покрыты лексические ошибки и ошибки базового парсера | 2.1A |
-| **Semantics.Tests:** каждый код `MQ300–MQ309` и `MQ203` (глубина/размер AST) | `tests/MetaQuery.Semantics.Tests` | `SemanticsTests.UnknownVariable_ReportsSpanOfVariableOnly`, `DuplicateForBinding_ReportsSecondDeclaration`, `RootNavigation_ReportsInvalidFirstSource` | `examples/queries/unknown-variable.mq`, `examples/queries/drafts/negative/mq300-*.mq`..`mq309-*.mq` | Покрыты MQ300, MQ301 и MQ200 | 2.1B |
+| **Syntax.Tests:** `MQ100–MQ103`, `MQ200–MQ202` с точными `Line`/`Column` (UTF-16, с 1) и строгим `EOF` | `tests/MetaQuery.Syntax.Tests` | `LexerTests`, `ParserTests` | `examples/queries/err-mq100-*.mq`..`err-mq202-*.mq` | Выполнено (`2.1A`, `2.3B`) | — |
+| **Semantics.Tests:** каждый код `MQ300–MQ309` и `MQ203` (глубина/размер AST) | `tests/MetaQuery.Semantics.Tests` | `SemanticsTests` (28 тестов) | `examples/queries/unknown-variable.mq`, `examples/queries/err-mq203-*.mq`, `err-mq300-*.mq`..`err-mq309-*.mq` | Выполнено (`2.1B`, `2.3B`) | `2.2A` (проброс параметров и `Limits` из `QueryService`) |
 | **Semantics.Tests:** отсутствие обращений к `IGraphRepository` | `tests/MetaQuery.ArchitectureTests`, `tests/MetaQuery.Semantics.Tests` | `ArchitectureTests.LayerBoundariesArePreserved`, `SemanticsTests` | — (unit-тесты без мока хранилища) | Семантика выполняется без репозитория | — |
 | **Execution.Tests:** пустая выборка (0 строк для обычного запроса vs 1 строка для агрегатов) | `tests/MetaQuery.Execution.Tests` | `ExecutionTests.NoMatchingElements_ReturnsColumnsAndNoRows` | `examples/graph.fixture.json` | Покрыта пустая выборка для обычного запроса | 2.1C |
 | **Execution.Tests:** `neighbors` по 3 направлениям (`out`, `in`, `any`) | `tests/MetaQuery.Execution.Tests` | `PlanExecutorTests.Neighbors_AllThreeDirections` | `examples/graph.fixture.json` | Запланировано | `2.1C` |
 | **Execution.Tests:** `children` / `descendants` (включая цикл в `parentId`) | `tests/MetaQuery.Storage.Tests` | `RepositoryContract.GetChildrenAndDescendants_FilterByType`, `GetDescendants_StopsOnCyclesWithoutReturningRoot`, `GetDescendants_ReturnsDepthLimitError` | `examples/graph.fixture.json`, `examples/tests/cycle.fixture.json` | Проверено в InMemory | 2.1C для PlanExecutor |
 | **Execution.Tests:** пакетные вызовы (150 кортежей → 1 вызов, 450 → 3 при `NavigationBatchSize=200`) | `tests/MetaQuery.Execution.Tests` | `PlanExecutorTests.NavigationBatching_GroupsByNavigationBatchSize` | — (генерируемый граф на 150/450 вершин) | Запланировано | `2.1C`, `2.3B` |
-| **Execution.Tests:** лимиты `MQ403–MQ406` (`MaxRows`, `MaxSourceRows`, `MaxDescendantDepth`, таймаут, отмена) | `tests/MetaQuery.Execution.Tests`, `tests/MetaQuery.Cli.Tests` | `ExecutionTests.MaxRows_ReturnsMQ403`, `MaxSourceRows_PropagatesStorageLimit`, `Cancellation_ReturnsMQ406`, `QueryServiceTests.StalledSource_ReturnsMQ405` | `examples/graph.fixture.json`, тестовый репозиторий | Покрыты лимиты строк, таймаут и отмена | 2.1C для лимита глубины в PlanExecutor |
+| **Execution.Tests:** лимиты `MQ403–MQ406` (`MaxRows`, `MaxSourceRows`, `MaxDescendantDepth`, таймаут, отмена) | `tests/MetaQuery.Execution.Tests`, `tests/MetaQuery.Cli.Tests` | `ExecutionTests.MaxRows_ReturnsMQ403`, `MaxSourceRows_PropagatesStorageLimit`, `Cancellation_ReturnsMQ406`, `QueryServiceTests.MaxRowsExceeded_ReturnsMQ403`, `StalledSource_ReturnsMQ405`, `CallerCancellation_ReturnsMQ406` | `examples/graph.fixture.json`, тестовый репозиторий | Покрыты лимиты строк (`MQ403`), таймаут (`MQ405`) и отмена (`MQ406`) | `2.1C` и `2.2A` (лимит глубины `MQ404` в `PlanExecutor` и маппинг в `QueryService`) |
 | **Storage.Tests:** единый контрактный набор для `InMemoryGraphRepository` и `MetagraphRepository` (5 методов, `PageLimit`, `StorageError`) | `tests/MetaQuery.Storage.Tests` | `RepositoryContract`, `InMemoryContract` | `examples/graph.fixture.json`, `examples/tests/cycle.fixture.json` | Контракт выполнен на InMemory | 3.1A, 3.1B и 3.1C для Metagraph |
-| **Golden.Tests:** все готовые `examples/queries/*.mq` (исключая `drafts/`) имеют `examples/expected/*.json`; сверка `columns`, `rows`, `diagnostics` (`code`, `start`, `end`) | `tests/MetaQuery.Golden.Tests` | `GoldenTests.PublishedQueryMatchesExpected` | `examples/graph.fixture.json`, `examples/queries/*.mq`, `examples/expected/*.json` | Выполнено для опубликованных запросов | — |
+| **Golden.Tests:** все готовые `examples/queries/*.mq` (исключая `drafts/`) имеют `examples/expected/*.json`; сверка `columns`, `rows`, `diagnostics` (`code`, `start`, `end`) и `.params.json` | `tests/MetaQuery.Golden.Tests` | `GoldenTests.PublishedQueryMatchesExpected` (32 кейса: 4 позитивных + 28 негативных `err-mq100..err-mq401`, в т.ч. `.params.json` и `start/end: null`), `LoadParameters_ReadsOptionalParamsJsonFile` (всего 33 теста) | `examples/graph.fixture.json`, `examples/queries/*.mq`, `examples/queries/*.params.json`, `examples/expected/*.json` | Выполнено (`2.3B`, кроме `err-mq402` и `err-mq307-extra-parameter` в `drafts/negative/`) | `2.1C` (`err-mq402-aggregate-type.mq`), `2.2A` (`err-mq307-extra-parameter.mq`) |
 | **Api.Tests & Cli.Tests:** HTTP `200/400/413/422/503/500`, `Retry-After`, `correlationId`, сверка `/openapi/v1.json` с `docs/api/openapi.json` | `tests/MetaQuery.Api.Tests` | `QueryEndpointsTests.*`, `OpenApiContractTests.RuntimeSpec_MatchesSavedSnapshot` | `docs/api/openapi.json`, `examples/graph.fixture.json` | Запланировано | `2.2A`, `3.3B` |
-| **Api.Tests & Cli.Tests:** запуск `mq run` как внешнего процесса | `tests/MetaQuery.Cli.Tests` | `CliTests.StudentsCourse_ReturnsTwoRows`, `UnknownVariable_ReturnsMQ300AndFailureExitCode` | `examples/graph.fixture.json`, `examples/queries/students-course.mq`, `examples/queries/unknown-variable.mq` | Выполнено | — |
+| **Api.Tests & Cli.Tests:** запуск `mq run` как внешнего процесса | `tests/MetaQuery.Cli.Tests` | `CliTests.StudentsCourse_ReturnsTwoRows`, `UnknownVariable_ReturnsMQ300AndFailureExitCode`, `InvalidParameterFormat_ExitsWithUsageError`, `NonScalarParameter_ViaCliParam_ReturnsMQ400WithoutSpan` (всего 11 тестов в `MetaQuery.Cli.Tests`) | `examples/graph.fixture.json`, `examples/queries/students-course.mq`, `examples/queries/unknown-variable.mq` | Выполнено базовое CLI + проброс и валидация `--param` | `2.2A` (сквозной `--param course=2` на `external-course.mq` после подключения `validateWithContext` в `QueryService`) |
 
 ---
 
@@ -106,32 +106,40 @@
 
 ---
 
-## 3. Реестр негативных примеров для `2.3B` (`examples/queries/drafts/negative/`)
+## 3. Реестр негативных примеров для `2.3B` (`examples/queries/err-*.mq` и `drafts/negative/`)
 
-| Файл | Ожидаемый код | Проверяемое правило (`04_LANGUAGE_SPEC.md`) |
-| :--- | :--- | :--- |
-| `mq100-unclosed-string.mq` | `MQ100` | Незакрытая строка (`"Student`) |
-| `mq101-invalid-char.mq` | `MQ101` | Недопустимый символ `@` в выражении |
-| `mq102-unclosed-comment.mq` | `MQ102` | Незакрытый вложенный комментарий `(: outer (: inner :)` |
-| `mq103-invalid-number.mq` | `MQ103` | Переполнение `int64` (`99999999999999999999`) |
-| `mq200-empty-object.mq` | `MQ200` | Пустой объект `{}` в `return` |
-| `mq200-non-assoc-comparison.mq` | `MQ200` | Неассоциативное сравнение `$s.Course = 2 = 3` |
-| `mq200-non-elements-root.mq` | `MQ200` | Первый источник не `elements(...)` (`children($x)`) |
-| `mq201-unexpected-eof.mq` | `MQ201` | Неожиданный конец файла (отсутствует `return`) |
-| `mq202-group-by.mq` | `MQ202` | Неподдерживаемая конструкция `group by` |
-| `mq202-if-then-else.mq` | `MQ202` | Неподдерживаемая конструкция `if ... then ... else` |
-| `mq300-unknown-variable.mq` | `MQ300` | Необъявленная переменная `$c` (`2:7–2:9`) |
-| `mq301-duplicate-variable.mq` | `MQ301` | Повторное объявление переменной `$s` |
-| `mq302-unknown-function.mq` | `MQ302` | Вызов неизвестной функции `unknownFn(...)` |
-| `mq303-wrong-arg-count.mq` | `MQ303` | Неверное число аргументов `contains($p.Name)` |
-| `mq304-non-element-navigation.mq` | `MQ304` | Аргумент навигации не элемент-переменная (`neighbors($name, out)`) |
-| `mq305-incompatible-types.mq` | `MQ305` | Несовместимые типы литералов (`"abc" < 5`) |
-| `mq306-mixed-aggregate.mq` | `MQ306` | Смешение поля кортежа и агрегата в `return` |
-| `mq307-undeclared-external.mq` | `MQ307` | Внешняя переменная `$course` не передана в `parameters` |
-| `mq308-negative-limit.mq` | `MQ308` | Отрицательный `limit -1` разбирается для диагностики и отклоняется семантикой (§4.4/§4.9) |
-| `mq309-duplicate-key.mq` | `MQ309` | Дубликат ключа `id` в объекте проекции |
-| `mq309-return-element.mq` | `MQ309` | Возврат голой переменной элемента `return $s` |
-| `mq309-order-by-aggregate.mq` | `MQ309` | `order by` в агрегатном запросе |
+| Файл | Ожидаемый код | Статус публикации | Проверяемое правило (`04_LANGUAGE_SPEC.md`) |
+| :--- | :--- | :--- | :--- |
+| `err-mq100-unclosed-string.mq` | `MQ100` | Опубликован в `examples/queries/` | Незакрытая строка (`"Student`) |
+| `err-mq101-invalid-char.mq` | `MQ101` | Опубликован в `examples/queries/` | Недопустимый символ `@` в выражении |
+| `err-mq102-unclosed-comment.mq` | `MQ102` | Опубликован в `examples/queries/` | Незакрытый вложенный комментарий `(: outer (: inner :)` |
+| `err-mq103-invalid-number.mq` | `MQ103` | Опубликован в `examples/queries/` | Переполнение `int64` (`99999999999999999999`) |
+| `err-mq200-empty-object.mq` | `MQ200` | Опубликован в `examples/queries/` | Пустой объект `{}` в `return` |
+| `err-mq200-non-assoc-comparison.mq` | `MQ200` | Опубликован в `examples/queries/` | Неассоциативное сравнение `$s.Course = 2 = 3` |
+| `err-mq200-non-elements-root.mq` | `MQ200` | Опубликован в `examples/queries/` | Первый источник не `elements(...)` (`children($x)`) |
+| `err-mq201-unexpected-eof.mq` | `MQ201` | Опубликован в `examples/queries/` | Неожиданный конец файла (отсутствует `return`) |
+| `err-mq202-eq-operator.mq` | `MQ202` | Опубликован в `examples/queries/` | Неподдерживаемый оператор `eq` |
+| `err-mq202-group-by.mq` | `MQ202` | Опубликован в `examples/queries/` | Неподдерживаемая конструкция `group by` |
+| `err-mq202-if-then-else.mq` | `MQ202` | Опубликован в `examples/queries/` | Неподдерживаемая конструкция `if ... then ... else` |
+| `err-mq203-ast-depth.mq` | `MQ203` | Опубликован в `examples/queries/` | Превышение глубины AST (`> 64`) |
+| `err-mq300-unknown-variable.mq` | `MQ300` | Опубликован в `examples/queries/` | Необъявленная переменная `$c` (`2:7–2:9`) |
+| `err-mq301-duplicate-variable.mq` | `MQ301` | Опубликован в `examples/queries/` | Повторное объявление переменной `$s` |
+| `err-mq302-unknown-function.mq` | `MQ302` | Опубликован в `examples/queries/` | Вызов неизвестной функции `unknownFn(...)` |
+| `err-mq303-wrong-arg-count.mq` | `MQ303` | Опубликован в `examples/queries/` | Неверное число аргументов `contains($p.Name)` |
+| `err-mq304-non-element-navigation.mq` | `MQ304` | Опубликован в `examples/queries/` | Аргумент навигации не элемент-переменная (`neighbors($name, out)`) |
+| `err-mq305-incompatible-types.mq` | `MQ305` | Опубликован в `examples/queries/` | Несовместимые типы литералов (`"abc" < 5`) |
+| `err-mq306-mixed-aggregate.mq` | `MQ306` | Опубликован в `examples/queries/` | Смешение поля кортежа и агрегата в `return` |
+| `err-mq307-undeclared-external.mq` | `MQ307` | Опубликован в `examples/queries/` | Внешняя переменная `$course` не передана в `parameters` |
+| `err-mq307-extra-parameter.mq` | `MQ307` | В `drafts/negative/` с `.params.json` (ожидает `2.2A`) | Передан лишний параметр `extra` без объявления `external` (`start`/`end`: `null`) |
+| `err-mq308-decimal-limit.mq` | `MQ308` | Опубликован в `examples/queries/` | Десятичный `limit 1.5` |
+| `err-mq308-negative-limit.mq` | `MQ308` | Опубликован в `examples/queries/` | Отрицательный `limit -1` |
+| `err-mq309-duplicate-key.mq` | `MQ309` | Опубликован в `examples/queries/` | Дубликат ключа `id` в объекте проекции |
+| `err-mq309-order-by-aggregate.mq` | `MQ309` | Опубликован в `examples/queries/` | `order by` в агрегатном запросе |
+| `err-mq309-return-element.mq` | `MQ309` | Опубликован в `examples/queries/` | Возврат голой переменной элемента `return $s` |
+| `err-mq400-non-boolean-filter.mq` | `MQ400` | Опубликован в `examples/queries/` | Небулево условие в `where $s.Course` |
+| `err-mq400-non-scalar-param.mq` | `MQ400` | Опубликован в `examples/queries/` с `.params.json` | Нескалярный параметр в `.params.json` (`start`/`end`: `null`) |
+| `err-mq401-division-by-zero.mq` | `MQ401` | Опубликован в `examples/queries/` | Деление на ноль (`$s.Course div 0`) |
+| `err-mq402-aggregate-type.mq` | `MQ402` | В `drafts/negative/` (ожидает `2.1C`) | Нечисловой аргумент агрегата `sum($s.Name)` |
 
 ---
 
@@ -139,10 +147,14 @@
 
 ```bash
 # Сборка всего решения без предупреждений
-dotnet build -c Release
+dotnet build MetaQuery.sln -c Release
 
 # Все тесты решения
-dotnet test -c Release
+dotnet test MetaQuery.sln -c Release --no-build
+
+# Проверка форматирования F# (Fantomas, как в CI)
+dotnet tool restore
+dotnet fantomas check src tests
 
 # Точечный прогон golden- и CLI smoke-тестов
 dotnet test tests/MetaQuery.Golden.Tests -c Release
