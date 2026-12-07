@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ307",
+      "severity": "error",
+      "message": "Unexpected external parameter 'extra'.",
+      "start": null,
+      "end": null
+    }
+  ]
+}

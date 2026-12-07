@@ -28,11 +28,11 @@
 | **Execution.Tests:** `neighbors` по 3 направлениям (`out`, `in`, `any`) | `tests/MetaQuery.Execution.Tests` | `PlanExecutorTests.Neighbors_AllThreeDirections` | `examples/graph.fixture.json` | Запланировано | `2.1C` |
 | **Execution.Tests:** `children` / `descendants` (включая цикл в `parentId`) | `tests/MetaQuery.Storage.Tests` | `RepositoryContract.GetChildrenAndDescendants_FilterByType`, `GetDescendants_StopsOnCyclesWithoutReturningRoot`, `GetDescendants_ReturnsDepthLimitError` | `examples/graph.fixture.json`, `examples/tests/cycle.fixture.json` | Проверено в InMemory | 2.1C для PlanExecutor |
 | **Execution.Tests:** пакетные вызовы (150 кортежей → 1 вызов, 450 → 3 при `NavigationBatchSize=200`) | `tests/MetaQuery.Execution.Tests` | `PlanExecutorTests.NavigationBatching_GroupsByNavigationBatchSize` | — (генерируемый граф на 150/450 вершин) | Запланировано | `2.1C`, `2.3B` |
-| **Execution.Tests:** лимиты `MQ403–MQ406` (`MaxRows`, `MaxSourceRows`, `MaxDescendantDepth`, таймаут, отмена) | `tests/MetaQuery.Execution.Tests`, `tests/MetaQuery.Cli.Tests` | `ExecutionTests.MaxRows_ReturnsMQ403`, `MaxSourceRows_PropagatesStorageLimit`, `Cancellation_ReturnsMQ406`, `QueryServiceTests.StalledSource_ReturnsMQ405` | `examples/graph.fixture.json`, тестовый репозиторий | Покрыты лимиты строк, таймаут и отмена | 2.1C для лимита глубины в PlanExecutor |
+| **Execution.Tests:** лимиты `MQ403–MQ406` (`MaxRows`, `MaxSourceRows`, `MaxDescendantDepth`, таймаут, отмена) | `tests/MetaQuery.Execution.Tests`, `tests/MetaQuery.Cli.Tests` | `ExecutionTests.MaxRows_ReturnsMQ403`, `MaxSourceRows_PropagatesStorageLimit`, `Cancellation_ReturnsMQ406`, `QueryServiceTests.MaxRowsExceeded_ReturnsMQ403`, `StalledSource_ReturnsMQ405`, `CallerCancellation_ReturnsMQ406` | `examples/graph.fixture.json`, тестовый репозиторий | Покрыты лимиты строк (`MQ403`), таймаут (`MQ405`) и отмена (`MQ406`) | `2.1C` и `2.2A` (лимит глубины `MQ404` в `PlanExecutor` и маппинг в `QueryService`) |
 | **Storage.Tests:** единый контрактный набор для `InMemoryGraphRepository` и `MetagraphRepository` (5 методов, `PageLimit`, `StorageError`) | `tests/MetaQuery.Storage.Tests` | `RepositoryContract`, `InMemoryContract` | `examples/graph.fixture.json`, `examples/tests/cycle.fixture.json` | Контракт выполнен на InMemory | 3.1A, 3.1B и 3.1C для Metagraph |
-| **Golden.Tests:** все готовые `examples/queries/*.mq` (исключая `drafts/`) имеют `examples/expected/*.json`; сверка `columns`, `rows`, `diagnostics` (`code`, `start`, `end`) и `.params.json` | `tests/MetaQuery.Golden.Tests` | `GoldenTests.PublishedQueryMatchesExpected` (31 тест: 4 позитивных + 27 негативных `err-mq100..err-mq401`) | `examples/graph.fixture.json`, `examples/queries/*.mq`, `examples/expected/*.json` | Выполнено (`2.3B`, кроме `MQ402` в `drafts/negative/`) | `2.1C` (`err-mq402-aggregate-type.mq` в `drafts/negative/`), `2.2A` |
+| **Golden.Tests:** все готовые `examples/queries/*.mq` (исключая `drafts/`) имеют `examples/expected/*.json`; сверка `columns`, `rows`, `diagnostics` (`code`, `start`, `end`) и `.params.json` | `tests/MetaQuery.Golden.Tests` | `GoldenTests.PublishedQueryMatchesExpected` (32 кейса: 4 позитивных + 28 негативных `err-mq100..err-mq401`, в т.ч. `.params.json` и `start/end: null`), `LoadParameters_ReadsOptionalParamsJsonFile` (всего 33 теста) | `examples/graph.fixture.json`, `examples/queries/*.mq`, `examples/queries/*.params.json`, `examples/expected/*.json` | Выполнено (`2.3B`, кроме `err-mq402` и `err-mq307-extra-parameter` в `drafts/negative/`) | `2.1C` (`err-mq402-aggregate-type.mq`), `2.2A` (`err-mq307-extra-parameter.mq`) |
 | **Api.Tests & Cli.Tests:** HTTP `200/400/413/422/503/500`, `Retry-After`, `correlationId`, сверка `/openapi/v1.json` с `docs/api/openapi.json` | `tests/MetaQuery.Api.Tests` | `QueryEndpointsTests.*`, `OpenApiContractTests.RuntimeSpec_MatchesSavedSnapshot` | `docs/api/openapi.json`, `examples/graph.fixture.json` | Запланировано | `2.2A`, `3.3B` |
-| **Api.Tests & Cli.Tests:** запуск `mq run` как внешнего процесса | `tests/MetaQuery.Cli.Tests` | `CliTests.StudentsCourse_ReturnsTwoRows`, `UnknownVariable_ReturnsMQ300AndFailureExitCode`, `InvalidParameterFormat_ExitsWithUsageError` (всего 9 тестов) | `examples/graph.fixture.json`, `examples/queries/students-course.mq`, `examples/queries/unknown-variable.mq` | Выполнено базовое CLI + валидация `--param` | `2.2A` (сквозной `--param course=2` на `external-course.mq` после подключения `validateWithContext` в `QueryService`) |
+| **Api.Tests & Cli.Tests:** запуск `mq run` как внешнего процесса | `tests/MetaQuery.Cli.Tests` | `CliTests.StudentsCourse_ReturnsTwoRows`, `UnknownVariable_ReturnsMQ300AndFailureExitCode`, `InvalidParameterFormat_ExitsWithUsageError`, `NonScalarParameter_ViaCliParam_ReturnsMQ400WithoutSpan` (всего 11 тестов в `MetaQuery.Cli.Tests`) | `examples/graph.fixture.json`, `examples/queries/students-course.mq`, `examples/queries/unknown-variable.mq` | Выполнено базовое CLI + проброс и валидация `--param` | `2.2A` (сквозной `--param course=2` на `external-course.mq` после подключения `validateWithContext` в `QueryService`) |
 
 ---
 
@@ -130,12 +130,14 @@
 | `err-mq305-incompatible-types.mq` | `MQ305` | Опубликован в `examples/queries/` | Несовместимые типы литералов (`"abc" < 5`) |
 | `err-mq306-mixed-aggregate.mq` | `MQ306` | Опубликован в `examples/queries/` | Смешение поля кортежа и агрегата в `return` |
 | `err-mq307-undeclared-external.mq` | `MQ307` | Опубликован в `examples/queries/` | Внешняя переменная `$course` не передана в `parameters` |
+| `err-mq307-extra-parameter.mq` | `MQ307` | В `drafts/negative/` с `.params.json` (ожидает `2.2A`) | Передан лишний параметр `extra` без объявления `external` (`start`/`end`: `null`) |
 | `err-mq308-decimal-limit.mq` | `MQ308` | Опубликован в `examples/queries/` | Десятичный `limit 1.5` |
 | `err-mq308-negative-limit.mq` | `MQ308` | Опубликован в `examples/queries/` | Отрицательный `limit -1` |
 | `err-mq309-duplicate-key.mq` | `MQ309` | Опубликован в `examples/queries/` | Дубликат ключа `id` в объекте проекции |
 | `err-mq309-order-by-aggregate.mq` | `MQ309` | Опубликован в `examples/queries/` | `order by` в агрегатном запросе |
 | `err-mq309-return-element.mq` | `MQ309` | Опубликован в `examples/queries/` | Возврат голой переменной элемента `return $s` |
 | `err-mq400-non-boolean-filter.mq` | `MQ400` | Опубликован в `examples/queries/` | Небулево условие в `where $s.Course` |
+| `err-mq400-non-scalar-param.mq` | `MQ400` | Опубликован в `examples/queries/` с `.params.json` | Нескалярный параметр в `.params.json` (`start`/`end`: `null`) |
 | `err-mq401-division-by-zero.mq` | `MQ401` | Опубликован в `examples/queries/` | Деление на ноль (`$s.Course div 0`) |
 | `err-mq402-aggregate-type.mq` | `MQ402` | В `drafts/negative/` (ожидает `2.1C`) | Нечисловой аргумент агрегата `sum($s.Name)` |
 
@@ -145,10 +147,14 @@
 
 ```bash
 # Сборка всего решения без предупреждений
-dotnet build -c Release
+dotnet build MetaQuery.sln -c Release
 
 # Все тесты решения
-dotnet test -c Release
+dotnet test MetaQuery.sln -c Release --no-build
+
+# Проверка форматирования F# (Fantomas, как в CI)
+dotnet tool restore
+dotnet fantomas check src tests
 
 # Точечный прогон golden- и CLI smoke-тестов
 dotnet test tests/MetaQuery.Golden.Tests -c Release
