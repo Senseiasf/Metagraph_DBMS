@@ -5,6 +5,7 @@
     <RootNamespace>MetaQuery_Api_Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -12,7 +13,13 @@
     <PackageReference Include="coverlet.collector" />
   </ItemGroup>
   <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v5pm-xwqc-g5wc" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/MetaQuery.Api/MetaQuery.Api.fsproj" />
+    <ProjectReference Include="../../src/MetaQuery.Application/MetaQuery.Application.fsproj" />
+    <ProjectReference Include="../../src/MetaQuery.Core/MetaQuery.Core.fsproj" />
+    <ProjectReference Include="../../src/MetaQuery.Storage.InMemory/MetaQuery.Storage.InMemory.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Tests.fs" />
