@@ -181,6 +181,8 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                 DiagnosticCodes.MQ502, $"Invalid storage response from {endpoint}: {details}"
             | ProviderRejected(statusCode, details) ->
                 DiagnosticCodes.MQ503, $"Storage provider rejected the request ({statusCode}): {details}"
+            | LimitExceeded("MaxDescendantDepth", value) ->
+                DiagnosticCodes.MQ404, $"Storage limit exceeded: MaxDescendantDepth={value}."
             | LimitExceeded(name, value) -> DiagnosticCodes.MQ403, $"Storage limit exceeded: {name}={value}."
 
         {
@@ -231,8 +233,12 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                         match parsed with
                         | Error diagnostics -> return errorResponse diagnostics
                         | Ok ast ->
+                            let parameterNames = parameters |> Map.keys |> Set.ofSeq
                             let semanticStopwatch = Stopwatch.StartNew()
-                            let validated = SemanticValidator.validate ast
+
+                            let validated =
+                                SemanticValidator.validateWithContext ast parameterNames configuredLimits
+
                             let plan = validated |> Result.map Planner.plan
                             semanticStopwatch.Stop()
                             semanticPlanMs <- decimal semanticStopwatch.Elapsed.TotalMilliseconds
@@ -249,43 +255,60 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                                     TimeSpan.FromSeconds(float configuredLimits.ExecutionTimeoutSeconds)
                                 )
 
-                                let! execution =
-                                    PlanExecutor.execute
-                                        repository
-                                        configuredLimits
-                                        parameters
-                                        plan
-                                        executionCancellation.Token
+                                try
+                                    let! execution =
+                                        PlanExecutor.execute
+                                            repository
+                                            configuredLimits
+                                            parameters
+                                            plan
+                                            executionCancellation.Token
 
-                                executionStopwatch.Stop()
-                                executionMs <- decimal executionStopwatch.Elapsed.TotalMilliseconds
+                                    executionStopwatch.Stop()
+                                    executionMs <- decimal executionStopwatch.Elapsed.TotalMilliseconds
 
-                                match execution with
-                                | Ok result ->
-                                    return
-                                        queryResultResponse
-                                            correlationId
-                                            stopwatch
-                                            lexParseMs
-                                            semanticPlanMs
-                                            executionMs
-                                            result
-                                | Error(ExecutionError.Diagnostic diagnostic) when
-                                    diagnostic.Code = DiagnosticCodes.MQ406
-                                    && executionCancellation.IsCancellationRequested
-                                    && not cancellationToken.IsCancellationRequested
-                                    ->
+                                    match execution with
+                                    | Ok result ->
+                                        return
+                                            queryResultResponse
+                                                correlationId
+                                                stopwatch
+                                                lexParseMs
+                                                semanticPlanMs
+                                                executionMs
+                                                result
+                                    | Error(ExecutionError.Diagnostic diagnostic) when
+                                        diagnostic.Code = DiagnosticCodes.MQ406
+                                        && executionCancellation.IsCancellationRequested
+                                        && not cancellationToken.IsCancellationRequested
+                                        ->
+                                        return
+                                            errorResponse
+                                                [
+                                                    { diagnostic with
+                                                        Code = DiagnosticCodes.MQ405
+                                                        Message = "Execution timed out."
+                                                    }
+                                                ]
+                                    | Error(ExecutionError.Diagnostic diagnostic) -> return errorResponse [ diagnostic ]
+                                    | Error(ExecutionError.Storage error) ->
+                                        return errorResponse [ storageDiagnostic error ]
+                                with :? OperationCanceledException when
+                                    executionCancellation.IsCancellationRequested
+                                    && not cancellationToken.IsCancellationRequested ->
+                                    executionStopwatch.Stop()
+                                    executionMs <- decimal executionStopwatch.Elapsed.TotalMilliseconds
+
                                     return
                                         errorResponse
                                             [
-                                                { diagnostic with
+                                                {
                                                     Code = DiagnosticCodes.MQ405
+                                                    Severity = DiagnosticSeverity.Error
                                                     Message = "Execution timed out."
+                                                    Span = None
                                                 }
                                             ]
-                                | Error(ExecutionError.Diagnostic diagnostic) -> return errorResponse [ diagnostic ]
-                                | Error(ExecutionError.Storage error) ->
-                                    return errorResponse [ storageDiagnostic error ]
             with
             | :? OperationCanceledException when cancellationToken.IsCancellationRequested ->
                 let diagnostic =
