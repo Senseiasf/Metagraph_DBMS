@@ -1,0 +1,3 @@
+for $p in elements("Processor")
+where contains($p.Name)
+return { name: $p.Name }

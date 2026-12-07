@@ -59,6 +59,48 @@ module CliTests =
         Assert.Contains("--fixture requires a non-empty path.", error)
 
     [<Fact>]
+    let InvalidParameterFormat_ExitsWithUsageError () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--file"
+                    "examples/queries/students-course.mq"
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "invalid"
+                ]
+
+        Assert.Equal(1, exitCode)
+        Assert.Equal("", output)
+        Assert.Contains("Parameter must have the form name=value.", error)
+
+    [<Fact>]
+    let NonScalarParameter_ViaCliParam_ReturnsMQ400WithoutSpan () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--file"
+                    "examples/queries/students-course.mq"
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "course=[1,2]"
+                ]
+
+        Assert.Equal(1, exitCode)
+        Assert.True(String.IsNullOrWhiteSpace(error), error)
+
+        let root = JsonElement.Parse(output)
+        Assert.False(root.GetProperty("ok").GetBoolean())
+
+        let diagnostic = root.GetProperty("diagnostics").EnumerateArray() |> Seq.exactlyOne
+
+        Assert.Equal("MQ400", diagnostic.GetProperty("code").GetString())
+        Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("start").ValueKind)
+        Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("end").ValueKind)
+
+    [<Fact>]
     let NonBooleanFilter_ReturnsSpanOfPredicate () =
         let query = "for $s in elements('Student')\nwhere $s.Course\nreturn { id: $s.Id }"
 
@@ -196,4 +238,33 @@ module QueryServiceTests =
                 execute Unchecked.defaultof<string> Limits.defaults CancellationToken.None
 
             Assert.Equal("MQ201", code)
+        }
+
+    [<Fact>]
+    let MaxRowsExceeded_ReturnsMQ403 () =
+        task {
+            let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "../.."))
+            let fixturePath = Path.Combine(root, "examples", "graph.fixture.json")
+
+            match MetaQuery.Storage.InMemory.FixtureLoader.load fixturePath with
+            | Error message -> Assert.Fail(message)
+            | Ok fixture ->
+                let limits = { Limits.defaults with MaxRows = 1 }
+
+                let engine =
+                    QueryService(MetaQuery.Storage.InMemory.InMemoryGraphRepository(fixture), limits)
+                    :> IMetaQueryEngine
+
+                let request =
+                    {
+                        Query = query
+                        Parameters = Dictionary<string, JsonElement>()
+                    }
+
+                let! response = engine.Execute(request, CancellationToken.None)
+                Assert.False(response.Ok)
+                let diagnostic = Assert.Single response.Diagnostics
+                Assert.Equal("MQ403", diagnostic.Code)
+                Assert.Null(diagnostic.Start)
+                Assert.Null(diagnostic.End)
         }

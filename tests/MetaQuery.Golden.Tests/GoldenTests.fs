@@ -13,6 +13,27 @@ module private Examples =
     let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "../../examples"))
     let queries = Path.Combine(root, "queries")
 
+    let loadParameters (queryPath: string) =
+        let directory =
+            Path.GetDirectoryName(queryPath) |> Option.ofObj |> Option.defaultValue ""
+
+        let name = Path.GetFileNameWithoutExtension(queryPath)
+        let paramsPath = Path.Combine(directory, $"{name}.params.json")
+
+        if File.Exists(paramsPath) then
+            let document = JsonElement.Parse(File.ReadAllText(paramsPath))
+
+            Assert.Equal(JsonValueKind.Object, document.ValueKind)
+
+            let parameters = Dictionary<string, JsonElement>()
+
+            for property in document.EnumerateObject() do
+                parameters[property.Name] <- property.Value.Clone()
+
+            parameters
+        else
+            Dictionary<string, JsonElement>()
+
     let engine =
         lazy
             match FixtureLoader.load (Path.Combine(root, "graph.fixture.json")) with
@@ -39,10 +60,12 @@ type GoldenTests() =
             Assert.True(File.Exists(expectedPath), $"Missing expected result for {fileName}: {expectedPath}")
             let expected = JsonElement.Parse(File.ReadAllText(expectedPath))
 
+            let queryPath = Path.Combine(Examples.queries, fileName)
+
             let request =
                 {
-                    Query = File.ReadAllText(Path.Combine(Examples.queries, fileName))
-                    Parameters = Dictionary<string, JsonElement>()
+                    Query = File.ReadAllText(queryPath)
+                    Parameters = Examples.loadParameters queryPath
                 }
 
             let! actual = Examples.engine.Value.Execute(request, CancellationToken.None)
@@ -81,9 +104,23 @@ type GoldenTests() =
                     match actualPosition with
                     | null -> Assert.Equal(JsonValueKind.Null, expectedPosition.ValueKind)
                     | position ->
+                        Assert.Equal(JsonValueKind.Object, expectedPosition.ValueKind)
                         Assert.Equal(expectedPosition.GetProperty("line").GetInt32(), position.Line)
                         Assert.Equal(expectedPosition.GetProperty("column").GetInt32(), position.Column)
 
                 assertPosition start diagnostic.Start
                 assertPosition finish diagnostic.End
         }
+
+    [<Fact>]
+    member _.LoadParameters_ReadsOptionalParamsJsonFile() =
+        let withParams =
+            Examples.loadParameters (Path.Combine(Examples.queries, "drafts", "external-course.mq"))
+
+        Assert.Equal(1, withParams.Count)
+        Assert.Equal(2L, withParams["course"].GetInt64())
+
+        let withoutParams =
+            Examples.loadParameters (Path.Combine(Examples.queries, "students-course.mq"))
+
+        Assert.Empty(withoutParams)

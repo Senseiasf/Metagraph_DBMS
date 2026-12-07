@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ303",
+      "severity": "error",
+      "message": "Function 'contains' expects 2 argument(s).",
+      "start": {
+        "line": 2,
+        "column": 7
+      },
+      "end": {
+        "line": 2,
+        "column": 24
+      }
+    }
+  ]
+}
