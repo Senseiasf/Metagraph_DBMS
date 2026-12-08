@@ -10,6 +10,8 @@
 1. **REST + OpenAPI (`/api/v1/query`)** — основной контракт для портала, шлюза и других языков.
 2. **Публичный .NET-интерфейс `IMetaQueryEngine`** — для модулей платформы на .NET.
 
+В интеграционном срезе `feat/task2` (`8c8e381`) HTTP API и CLI настроены на `InMemory`. Файл [`docs/api/openapi.json`](api/openapi.json) описывает входной API MetaQuery, а [`API/Metagraph_Storage_OpenAPI.yaml`](../API/Metagraph_Storage_OpenAPI.yaml) описывает HTTP-контракт центрального хранилища для будущего адаптера. Подключение `Metagraph` в `3.1A` / `3.1B` и проверка общего набора контрактных тестов в `3.1C` остаются условиями готовности провайдера.
+
 ## 2.2. Граф проектов и границы модулей
 
 Все общие типы (домен, AST, `ValidatedQuery`, `LogicalPlan`, `IGraphRepository`, `IMetaQueryEngine`, плоские DTO) располагаются в **`MetaQuery.Core`**.
@@ -127,7 +129,23 @@ type IGraphRepository =
     abstract GetDescendants : ElementId * ElementType option * maxDepth: int * PageLimit * CancellationToken -> StorageResult<Element>
 ```
 
-Методы `GetElementsByIds`, `GetRelations`, `GetChildren` принимают списки ID. `PlanExecutor` собирает кортежи пачками по `NavigationBatchSize` (200) и делает 1 вызов порта на пачку вместо N+1 сетевых запросов.
+Методы `GetElementsByIds`, `GetRelations`, `GetChildren` принимают списки ID. Исполнитель группирует входные кортежи навигации по `NavigationBatchSize` (200). Для `neighbors` пачка может требовать чтения связей и отдельного пакетного чтения их конечных элементов. Для `descendants` порт принимает один корень. В пределах пачки запрос выполняется один раз для каждого уникального корня, результат используется для всех его кортежей.
+
+#### Сопоставление порта с OpenAPI хранилища
+
+Таблица опирается на опубликованный контракт Metagraph Central Storage API `1.0.0`. Способ вызова и семантику в правом столбце нужно подтвердить на сервисе или согласованном стабе, прежде чем закреплять их в клиенте и общих контрактных тестах.
+
+| Операция порта | Что описывает OpenAPI | Что проверить для адаптера |
+| :--- | :--- | :--- |
+| `GetElementsByType` | `POST /api/v1/query/structured` принимает `elementType`, `skip`, `take`, `revision` и возвращает `elements`, `totalCount` и `revision`. | Уточнить стабильный порядок страниц на одной ревизии и условия, при которых `totalCount` позволяет определить превышение `PageLimit`. |
+| `GetElementsByIds` | Есть `GET /api/v1/elements/{id}` для одного ID и фильтр `$id` с оператором `in` у структурированного запроса. | Подтвердить JSON-представление списка `GepId` для `in` либо согласовать пакетную операцию. Отсутствующий ID пропускается, а отказ хранилища возвращается как `StorageError`. |
+| `GetRelations` | `includeLinks` возвращает входящие и исходящие связи элемента. `LinkDto` содержит `kind`, `fromId`, `toId`, `active`, порты и ревизию. | Подтвердить пакетное чтение с направлением и фильтром типа, правила дедупликации для `any` и устойчивый идентификатор связи. `LinkDto` не содержит аналога `RelationId` и карты свойств. |
+| `GetChildren` | `includeChildren` возвращает ID детей. У структурированного запроса есть направление `children` и фильтр `targetType`. | Подтвердить пакетный ответ, где для каждого результата можно восстановить ID исходного родителя. Уточнить кратность `Contains`, поскольку у `Element` есть один `ParentId`. |
+| `GetDescendants` | `GET /api/v1/elements/{id}/subgraph` поддерживает `followContainment` и `followEdges`, глубина одного запроса ограничена `1..10`. У структурированного обхода есть `maxDepth` с отдельно документируемой семантикой. | Согласовать способ поддержать лимит MetaQuery `32` по умолчанию. Варианты для проверки — обход через `query/structured` или обход по уровням с фиксацией ревизии. Корневой ID исключается из результата, повторные ID дедуплицируются. Если есть потомки за разрешённой глубиной, возвращается `LimitExceeded("MaxDescendantDepth", ...)` → `MQ404`. |
+
+В адаптере `GepId` представляется строкой и сохраняет точность `uint64`. `MetagraphElementDto.type` соответствует прикладному `ElementType`. Атрибуты `bool`, `int64`, `decimal`, `string` и `dateTime` сопоставляются с `PropertyValue`. Для остальных вариантов `TypedLiteralDto` и явного `null` нужна согласованная политика. Отсутствующее свойство по правилам MetaQuery вычисляется в `null`.
+
+Если одна операция порта требует нескольких чтений, адаптер должен обеспечить для них одну ревизию. Контрактные тесты должны различать пустой успешный результат, превышение лимита и отказ провайдера. Критерий готовности — одинаковые результаты общего набора тестов `InMemoryGraphRepository` и `MetagraphRepository` на согласованном стабе и проверка стыка с ядром при доступности стенда.
 
 ### AST, ValidatedQuery и LogicalPlan (`Ast.fs`, `Plan.fs`)
 
@@ -178,7 +196,9 @@ type QueryAst = {
 ```
 
 - `ValidatedQuery` хранит проверенный `QueryAst`, таблицу типов переменных (`ElementVar | ScalarVar`) и флаг `IsAggregate: bool`.
+- `SemanticValidator.validateWithContext` принимает `QueryAst`, `Set<VariableName>` с именами переданных параметров и `Limits` текущего запроса. `QueryService` передаёт имена после разбора значений, включая ключи с JSON `null`.
 - `LogicalPlan` — список операторов `PlanOperator`: `Source`, `Expand`, `Compute`, `Filter`, `Sort`, `Aggregate`, `Project`, `Offset`, `Limit`.
+- Планировщик сохраняет порядок `for` и `let`. Каждый независимый `elements(...)` становится `Source`. Каждый такой оператор связывает элементы со всеми входными кортежами и сохраняет прежние переменные. Операторы `Offset` и `Limit` располагаются после `Project` или `Aggregate`, причём `Offset` выполняется первым.
 
 ## 2.4. REST API и плоские DTO
 
