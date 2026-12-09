@@ -132,6 +132,29 @@ module Endpoints =
             with :? JsonException ->
                 Error "Request body must be valid JSON matching QueryRequestDto."
 
+    let private queryHttpResult (httpResponse: HttpResponse) (response: QueryResponseDto) =
+        httpResponse.Headers["X-Request-Id"] <- response.CorrelationId
+
+        if response.Ok then
+            jsonResult StatusCodes.Status200OK response
+        elif
+            response.Diagnostics
+            |> Array.exists (fun diagnostic -> diagnostic.Code.StartsWith("MQ9", StringComparison.Ordinal))
+        then
+            jsonResult
+                StatusCodes.Status500InternalServerError
+                {
+                    CorrelationId = response.CorrelationId
+                }
+        elif
+            response.Diagnostics
+            |> Array.exists (fun diagnostic -> diagnostic.Code.StartsWith("MQ5", StringComparison.Ordinal))
+        then
+            httpResponse.Headers["Retry-After"] <- "5"
+            jsonResult StatusCodes.Status503ServiceUnavailable response
+        else
+            jsonResult StatusCodes.Status422UnprocessableEntity response
+
     let private handleQuery (httpContext: HttpContext) (engine: IMetaQueryEngine) (limits: Limits) (logger: ILogger) =
         task {
             let correlationId = resolveCorrelationId httpContext
@@ -165,30 +188,7 @@ module Endpoints =
                                 }
                     | Ok requestDto ->
                         let! response = engine.Execute(requestDto, httpContext.RequestAborted)
-                        httpContext.Response.Headers["X-Request-Id"] <- response.CorrelationId
-
-                        if response.Ok then
-                            return jsonResult StatusCodes.Status200OK response
-                        elif
-                            response.Diagnostics
-                            |> Array.exists (fun diagnostic ->
-                                diagnostic.Code.StartsWith("MQ9", StringComparison.Ordinal))
-                        then
-                            return
-                                jsonResult
-                                    StatusCodes.Status500InternalServerError
-                                    {
-                                        CorrelationId = response.CorrelationId
-                                    }
-                        elif
-                            response.Diagnostics
-                            |> Array.exists (fun diagnostic ->
-                                diagnostic.Code.StartsWith("MQ5", StringComparison.Ordinal))
-                        then
-                            httpContext.Response.Headers["Retry-After"] <- "5"
-                            return jsonResult StatusCodes.Status503ServiceUnavailable response
-                        else
-                            return jsonResult StatusCodes.Status422UnprocessableEntity response
+                        return queryHttpResult httpContext.Response response
             with
             | :? OperationCanceledException when httpContext.RequestAborted.IsCancellationRequested ->
                 return Results.StatusCode(499)
