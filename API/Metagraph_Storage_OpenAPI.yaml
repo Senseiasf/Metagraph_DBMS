@@ -1,0 +1,1030 @@
+﻿openapi: 3.1.0
+info:
+  title: Metagraph Central Storage API
+  version: 1.0.0
+  description: |
+    Единый HTTP/OpenAPI-контракт центрального многомерно-метаграфового хранилища платформы.
+    
+    ### Основные архитектурные принципы
+    1. **Всё есть GEP (`GepId`)**: любая сущность (атом, литерал, пара `Ось=Значение`, многомерный ключ, метавершина, ребро, порт) имеет уникальный 64-битный идентификатор `GepId` (в JSON передаётся строкой вида `"Atom#1024"` или числом `uint64`).
+    2. **Мутабельность и темпоральность (REEPE Mutability/Temporality)**:
+       - Структурные определения (`Definitions`) неизменяемы.
+       - Привязки значений, атрибуты и связи (`Contains`, `Value`, ребра, порты) изменяемы во времени.
+       - Каждая транзакция записи создаёт новую монотонную ревизию (`Revision`).
+       - Любой запрос чтения может выполняться либо по текущему состоянию (`revision = null`), либо «на момент времени» (`revision = N`).
+    3. **Многомерная адресация (Multikey-Value)**:
+       - Многомерный ключ (`Key`) — это каноническое множество пар `(DimensionId, MemberId)`.
+       - Память ИИ-агентов (`Agent + User + Session + Task`), аналитические кубы BI и контексты процессов являются частными случаями многомерного ключа.
+    4. **Контур контролируемой записи (`AgentProposal`)**:
+       - Внешние и LLM-агенты не обязаны менять граф напрямую: они могут формировать пакет изменений `AgentProposal`, который затем подтверждается (`approve`) и атомарно коммитится в хранилище.
+
+servers:
+  - url: http://localhost:5080
+    description: Локальный контур Docker Compose
+
+tags:
+  - name: System
+    description: Проверка состояния сервиса и информация о текущей ревизии
+  - name: Elements
+    description: Работа с вершинами, метавершинами, их атрибутами и вложенностью
+  - name: Multidimensional
+    description: Работа с парами (Ось=Значение), многомерными ключами и срезами (leapfrog join)
+  - name: Links
+    description: Связи, ребра, порты и проверка целостности
+  - name: Queries
+    description: Структурированные запросы для LINQ to Metagraph, MetaQuery, Отчётов и BI
+  - name: History
+    description: Темпоральные запросы, история изменений и аудит ревизий
+  - name: Memory
+    description: Унифицированный контур памяти для .NET и Python ИИ-агентов
+  - name: Proposals
+    description: Контур контролируемой записи (AgentProposal) и атомарные транзакции
+  - name: Events
+    description: Подписка на события изменений для движка процессов и среды агентов
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Проверка работоспособности хранилища
+      operationId: getHealth
+      responses:
+        '200':
+          description: Хранилище доступно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/revisions/head:
+    get:
+      tags: [System, History]
+      summary: Получить текущую (последнюю зафиксированную) ревизию хранилища
+      operationId: getHeadRevision
+      responses:
+        '200':
+          description: Информация о текущей ревизии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevisionInfo'
+
+  /api/v1/elements:
+    post:
+      tags: [Elements]
+      summary: Создать новый элемент метаграфа (вершину или метавершину)
+      description: |
+        Создаёт новый GEP-элемент с указанным стереотипом (`Type`), начальными атрибутами
+        и списком вложенных элементов (`Children`). Выполняется атомарно и возвращает новую ревизию.
+      operationId: createElement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateElementRequest'
+      responses:
+        '201':
+          description: Элемент создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElementMutationResponse'
+
+  /api/v1/elements/{id}:
+    get:
+      tags: [Elements]
+      summary: Получить элемент метаграфа по ID (с поддержкой чтения на ревизию)
+      operationId: getElementById
+      parameters:
+        - $ref: '#/components/parameters/GepIdPath'
+        - $ref: '#/components/parameters/RevisionQuery'
+        - name: includeChildren
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Включать ли список непосредственных детей метавершины (оператор проекции <->)
+        - name: includeLinks
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Включать ли входящие и исходящие связи
+      responses:
+        '200':
+          description: Описание элемента на запрошенную ревизию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetagraphElementDto'
+        '404':
+          description: Элемент не найден
+
+    patch:
+      tags: [Elements]
+      summary: Изменить мутабельные атрибуты или состав метавершины
+      description: |
+        В соответствии с принципом Mutability/Temporality старые значения атрибутов не стираются бесследно,
+        а сохраняются в истории с привязкой к предыдущей ревизии.
+      operationId: updateElement
+      parameters:
+        - $ref: '#/components/parameters/GepIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateElementRequest'
+      responses:
+        '200':
+          description: Изменения зафиксированы в новой ревизии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElementMutationResponse'
+
+  /api/v1/elements/{id}/subgraph:
+    get:
+      tags: [Elements]
+      summary: Извлечь вложенный подграф или окрестность элемента на заданную глубину
+      description: Используется в LLM-инструментах (Metagraph Tools), Python SDK и визуализаторах процессов.
+      operationId: getSubgraph
+      parameters:
+        - $ref: '#/components/parameters/GepIdPath'
+        - $ref: '#/components/parameters/RevisionQuery'
+        - name: maxDepth
+          in: query
+          schema:
+            type: integer
+            default: 2
+            minimum: 1
+            maximum: 10
+        - name: followContainment
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Переходить ли по иерархии вложенности (Contains)
+        - name: followEdges
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Переходить ли по горизонтальным связям
+      responses:
+        '200':
+          description: Фрагмент метаграфа (вершины и связи)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubgraphDto'
+
+  /api/v1/multidimensional/keys/intern:
+    post:
+      tags: [Multidimensional]
+      summary: Интернировать составной многомерный ключ (набор пар Ось=Значение)
+      description: |
+        Каждая пара `(axisId, valueId)` интернируется как `PairId`, после чего канонически
+        отсортированный набор пар интернируется как `KeyId`. При необходимости к ключу сразу
+        привязываются значения (`values`).
+      operationId: internMultidimensionalKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternKeyRequest'
+      responses:
+        '200':
+          description: Идентификатор многомерного ключа и его пар
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternKeyResponse'
+
+  /api/v1/multidimensional/slice:
+    post:
+      tags: [Multidimensional, Queries]
+      summary: Многомерный срез и поиск ключей по вхождению пар или метавершин
+      description: |
+        Выполняет пересечение списков постингов (Leapfrog Join) по заданным парам `(axis, value)`
+        либо находит все ключи, в которые входит заданный `GepId` в роли оси, координаты или значения.
+      operationId: queryMultidimensionalSlice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MultidimensionalSliceRequest'
+      responses:
+        '200':
+          description: Найденные многомерные ключи и привязанные к ним значения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultidimensionalSliceResponse'
+
+  /api/v1/links:
+    post:
+      tags: [Links]
+      summary: Создать или отключить связь (вхождение, ребро, соединение портов)
+      operationId: mutateLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkMutationRequest'
+      responses:
+        '200':
+          description: Состояние связи обновлено в новой ревизии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElementMutationResponse'
+
+  /api/v1/query/structured:
+    post:
+      tags: [Queries]
+      summary: Выполнить структурированный запрос к метаграфу
+      description: |
+        Основная точка входа для модулей:
+        - **LINQ to Metagraph** (транслирует Expression Tree в `StructuredQueryRequest`);
+        - **MetaQuery** (транслирует AST XQuery-подобного языка в `StructuredQueryRequest` или серию шагов);
+        - **Динамические формы** (загрузка списков и начальных данных);
+        - **Простые отчёты** и **BI-интеграция** (получение табличных проекций и агрегатов).
+      operationId: executeStructuredQuery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredQueryRequest'
+      responses:
+        '200':
+          description: Результат выполнения запроса (элементы, проекции или агрегаты)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredQueryResponse'
+
+  /api/v1/history/elements/{id}:
+    get:
+      tags: [History]
+      summary: Получить историю изменений атрибутов и связей элемента по ревизиям
+      operationId: getElementHistory
+      parameters:
+        - $ref: '#/components/parameters/GepIdPath'
+        - name: fromRevision
+          in: query
+          schema:
+            type: integer
+            format: uint64
+        - name: toRevision
+          in: query
+          schema:
+            type: integer
+            format: uint64
+      responses:
+        '200':
+          description: Список исторических событий по элементу
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryResponse'
+
+  /api/v1/memory/items:
+    post:
+      tags: [Memory]
+      summary: Сохранить запись в долговременную или рабочую память агента (put)
+      description: |
+        Пространство имён памяти `(agentId, userId, sessionId, taskId)` внутри хранилища
+        кодируется как 4-мерный составной ключ GEP.
+      operationId: putMemoryItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemoryPutRequest'
+      responses:
+        '200':
+          description: Запись памяти сохранена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryItemDto'
+
+  /api/v1/memory/search:
+    post:
+      tags: [Memory]
+      summary: Поиск записей в памяти ИИ-агента по пространству имён, тегам и тексту
+      operationId: searchMemoryItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemorySearchRequest'
+      responses:
+        '200':
+          description: Найденные записи памяти
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryItemDto'
+
+  /api/v1/proposals:
+    post:
+      tags: [Proposals]
+      summary: Создать предложение об изменении метаграфа (AgentProposal)
+      description: |
+        Используется LLM-агентами и классическими метаграфовыми агентами для контролируемой записи.
+        Предложение сохраняется со статусом `Pending` и не меняет основные данные до вызова `/approve`.
+      operationId: createProposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProposalRequest'
+      responses:
+        '201':
+          description: Предложение зарегистрировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalDto'
+
+  /api/v1/proposals/{proposalId}/decision:
+    post:
+      tags: [Proposals]
+      summary: Подтвердить (approve) или отклонить (reject) предложение об изменении
+      description: |
+        При `approve = true` все операции пакета атомарно применяются в одной транзакции хранилища.
+        Если базовая ревизия `baseRevision` устарела и возник конфликт, возвращается код `409 Conflict`.
+      operationId: decideProposal
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalDecisionRequest'
+      responses:
+        '200':
+          description: Решение применено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalDto'
+        '409':
+          description: Конфликт ревизий
+
+  /api/v1/events/stream:
+    get:
+      tags: [Events]
+      summary: Поток событий об изменениях в хранилище (Server-Sent Events или опрос с ревизии)
+      operationId: getEventsSinceRevision
+      parameters:
+        - name: sinceRevision
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: uint64
+        - name: eventTypes
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: Пакет событий начиная с указанной ревизии
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StorageEventDto'
+
+components:
+  parameters:
+    GepIdPath:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор GEP (строка вида `Atom#1001` или десятичное представление `uint64`)
+      schema:
+        type: string
+    RevisionQuery:
+      name: revision
+      in: query
+      required: false
+      description: Номер ревизии для чтения состояния в прошлом. Если не указан — читается последняя ревизия.
+      schema:
+        type: integer
+        format: uint64
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, headRevision, engine]
+      properties:
+        status:
+          type: string
+          example: Healthy
+        headRevision:
+          type: integer
+          format: uint64
+          example: 42
+        engine:
+          type: string
+          example: ZoneTree-LSM
+
+    RevisionInfo:
+      type: object
+      required: [revision, committedAtUtc]
+      properties:
+        revision:
+          type: integer
+          format: uint64
+        committedAtUtc:
+          type: string
+          format: date-time
+        author:
+          type: string
+        comment:
+          type: string
+
+    TypedLiteralDto:
+      type: object
+      required: [dataType, value]
+      description: Типизированный литерал (атомарное значение атрибута или координаты)
+      properties:
+        dataType:
+          type: string
+          enum: [bool, int64, decimal, float64, string, bytes, dateTime, date, time, duration, guid, gepRef]
+        value:
+          description: Значение в JSON-представлении (строка, число, булево или GepId для gepRef)
+
+    MetagraphElementDto:
+      type: object
+      required: [id, kind, type, revision, attributes]
+      properties:
+        id:
+          type: string
+          example: "Atom#1024"
+        kind:
+          type: string
+          enum: [Atom, Literal, Pair, Key]
+        type:
+          type: string
+          description: Прикладной тип/стереотип элемента (например, Student, Course, ProcessInstance, AgentConfig)
+          example: "Student"
+        revision:
+          type: integer
+          format: uint64
+        attributes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypedLiteralDto'
+        children:
+          type: array
+          items:
+            type: string
+          description: Вложенные элементы метавершины (связь Contains)
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkDto'
+
+    CreateElementRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          example: "Student"
+        attributes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypedLiteralDto'
+        children:
+          type: array
+          items:
+            type: string
+        author:
+          type: string
+          example: "FormsModule"
+        comment:
+          type: string
+
+    UpdateElementRequest:
+      type: object
+      properties:
+        setAttributes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypedLiteralDto'
+        removeAttributes:
+          type: array
+          items:
+            type: string
+        addChildren:
+          type: array
+          items:
+            type: string
+        removeChildren:
+          type: array
+          items:
+            type: string
+        author:
+          type: string
+        comment:
+          type: string
+
+    ElementMutationResponse:
+      type: object
+      required: [id, revision]
+      properties:
+        id:
+          type: string
+        revision:
+          type: integer
+          format: uint64
+
+    AxisValuePairInput:
+      type: object
+      required: [axis, value]
+      properties:
+        axis:
+          type: string
+          description: Имя или GepId оси (измерения)
+          example: "Axis:Course"
+        value:
+          $ref: '#/components/schemas/TypedLiteralDto'
+
+    InternKeyRequest:
+      type: object
+      required: [pairs]
+      properties:
+        pairs:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AxisValuePairInput'
+        attachValues:
+          type: array
+          items:
+            type: string
+          description: Список GepId, которые нужно сразу привязать к этому многомерному ключу
+
+    InternKeyResponse:
+      type: object
+      required: [keyId, pairIds, revision]
+      properties:
+        keyId:
+          type: string
+        pairIds:
+          type: array
+          items:
+            type: string
+        revision:
+          type: integer
+          format: uint64
+
+    MultidimensionalSliceRequest:
+      type: object
+      properties:
+        mustContainPairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AxisValuePairInput'
+          description: Координаты среза (выполняется пересечение постингов AND / Leapfrog Join)
+        containsGepId:
+          type: string
+          description: Найти все ключи, в которые входит указанная метавершина (в роли оси, координаты или значения)
+        revision:
+          type: integer
+          format: uint64
+
+    MultidimensionalSliceResponse:
+      type: object
+      required: [revision, matches]
+      properties:
+        revision:
+          type: integer
+          format: uint64
+        matches:
+          type: array
+          items:
+            type: object
+            required: [keyId, pairs, values]
+            properties:
+              keyId:
+                type: string
+              pairs:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AxisValuePairInput'
+              values:
+                type: array
+                items:
+                  type: string
+
+    LinkDto:
+      type: object
+      required: [kind, fromId, toId, active, revision]
+      properties:
+        kind:
+          type: string
+          description: Тип связи (Contains, Value, Edge, PortConnection или пользовательский тип)
+        fromId:
+          type: string
+        toId:
+          type: string
+        sourcePort:
+          type: string
+        targetPort:
+          type: string
+        active:
+          type: boolean
+        revision:
+          type: integer
+          format: uint64
+
+    LinkMutationRequest:
+      type: object
+      required: [kind, fromId, toId, active]
+      properties:
+        kind:
+          type: string
+        fromId:
+          type: string
+        toId:
+          type: string
+        sourcePort:
+          type: string
+        targetPort:
+          type: string
+        active:
+          type: boolean
+          description: true — создать/восстановить связь, false — отключить связь с сохранением в истории
+        author:
+          type: string
+
+    SubgraphDto:
+      type: object
+      required: [rootId, revision, elements, links]
+      properties:
+        rootId:
+          type: string
+        revision:
+          type: integer
+          format: uint64
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetagraphElementDto'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkDto'
+
+    FilterClauseDto:
+      type: object
+      required: [field, operator, value]
+      properties:
+        field:
+          type: string
+          description: Имя атрибута или специальное поле ($id, $type, $parentId)
+        operator:
+          type: string
+          enum: [eq, neq, gt, gte, lt, lte, startsWith, contains, in]
+        value:
+          $ref: '#/components/schemas/TypedLiteralDto'
+
+    TraversalStepDto:
+      type: object
+      required: [direction, linkKind]
+      properties:
+        direction:
+          type: string
+          enum: [outbound, inbound, children, parents, keysWithMember]
+        linkKind:
+          type: string
+        targetType:
+          type: string
+        maxDepth:
+          type: integer
+          default: 1
+
+    SortClauseDto:
+      type: object
+      required: [field]
+      properties:
+        field:
+          type: string
+        descending:
+          type: boolean
+          default: false
+
+    AggregateClauseDto:
+      type: object
+      required: [function, alias]
+      properties:
+        function:
+          type: string
+          enum: [count, sum, min, max, avg]
+        field:
+          type: string
+        alias:
+          type: string
+
+    StructuredQueryRequest:
+      type: object
+      description: Универсальный запрос от модулей LINQ to Metagraph, MetaQuery, Отчётов и BI
+      properties:
+        elementType:
+          type: string
+          example: "Student"
+        filters:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilterClauseDto'
+        traversals:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraversalStepDto'
+        selectFields:
+          type: array
+          items:
+            type: string
+          description: Поля для проекции (если пусто — возвращаются полные элементы)
+        groupByFields:
+          type: array
+          items:
+            type: string
+        aggregates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AggregateClauseDto'
+        orderBy:
+          type: array
+          items:
+            $ref: '#/components/schemas/SortClauseDto'
+        skip:
+          type: integer
+          default: 0
+        take:
+          type: integer
+          default: 100
+        revision:
+          type: integer
+          format: uint64
+
+    StructuredQueryResponse:
+      type: object
+      required: [revision, totalCount]
+      properties:
+        revision:
+          type: integer
+          format: uint64
+        totalCount:
+          type: integer
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetagraphElementDto'
+        rows:
+          type: array
+          description: Плоские строки проекции/агрегации для BI, Отчётов и Select в LINQ
+          items:
+            type: object
+            additionalProperties: true
+        columnTypes:
+          type: object
+          description: Сведения о типах колонок (требование модуля BI-интеграции)
+          additionalProperties:
+            type: string
+
+    HistoryEventDto:
+      type: object
+      required: [revision, timestampUtc, changeType, details]
+      properties:
+        revision:
+          type: integer
+          format: uint64
+        timestampUtc:
+          type: string
+          format: date-time
+        author:
+          type: string
+        changeType:
+          type: string
+          enum: [Created, AttributeChanged, LinkEnabled, LinkDisabled]
+        details:
+          type: object
+          additionalProperties: true
+
+    HistoryResponse:
+      type: object
+      required: [elementId, events]
+      properties:
+        elementId:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEventDto'
+
+    MemoryScopeDto:
+      type: object
+      required: [agentId]
+      description: 4-мерная координата памяти агента
+      properties:
+        agentId:
+          type: string
+        userId:
+          type: string
+        sessionId:
+          type: string
+        taskId:
+          type: string
+
+    MemoryPutRequest:
+      type: object
+      required: [scope, memoryKind, content]
+      properties:
+        scope:
+          $ref: '#/components/schemas/MemoryScopeDto'
+        memoryKind:
+          type: string
+          enum: [Working, Episodic, Semantic]
+        key:
+          type: string
+        content:
+          type: string
+        structuredFact:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/TypedLiteralDto'
+        tags:
+          type: array
+          items:
+            type: string
+        source:
+          type: string
+        author:
+          type: string
+
+    MemorySearchRequest:
+      type: object
+      required: [scope]
+      properties:
+        scope:
+          $ref: '#/components/schemas/MemoryScopeDto'
+        memoryKind:
+          type: string
+          enum: [Working, Episodic, Semantic]
+        queryText:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        limit:
+          type: integer
+          default: 20
+        revision:
+          type: integer
+          format: uint64
+
+    MemoryItemDto:
+      type: object
+      required: [id, keyId, scope, memoryKind, content, revision, createdAtUtc]
+      properties:
+        id:
+          type: string
+        keyId:
+          type: string
+          description: Идентификатор многомерного ключа, к которому привязана запись памяти
+        scope:
+          $ref: '#/components/schemas/MemoryScopeDto'
+        memoryKind:
+          type: string
+        content:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        source:
+          type: string
+        author:
+          type: string
+        revision:
+          type: integer
+          format: uint64
+        createdAtUtc:
+          type: string
+          format: date-time
+
+    ProposalOperationDto:
+      type: object
+      required: [operationType]
+      properties:
+        operationType:
+          type: string
+          enum: [CreateElement, UpdateElement, MutateLink, InternKey]
+        targetId:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+
+    CreateProposalRequest:
+      type: object
+      required: [agentId, baseRevision, reason, operations]
+      properties:
+        agentId:
+          type: string
+        sessionId:
+          type: string
+        baseRevision:
+          type: integer
+          format: uint64
+          description: Ревизия снимка, на основании которого агент сформировал предложение
+        reason:
+          type: string
+        operations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ProposalOperationDto'
+
+    ProposalDecisionRequest:
+      type: object
+      required: [approve, reviewer]
+      properties:
+        approve:
+          type: boolean
+        reviewer:
+          type: string
+        comment:
+          type: string
+
+    ProposalDto:
+      type: object
+      required: [proposalId, status, baseRevision, operations]
+      properties:
+        proposalId:
+          type: string
+        status:
+          type: string
+          enum: [Pending, Approved, Rejected, Conflicted]
+        baseRevision:
+          type: integer
+          format: uint64
+        committedRevision:
+          type: integer
+          format: uint64
+        agentId:
+          type: string
+        reason:
+          type: string
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposalOperationDto'
+
+    StorageEventDto:
+      type: object
+      required: [eventId, revision, eventType, timestampUtc]
+      properties:
+        eventId:
+          type: string
+        revision:
+          type: integer
+          format: uint64
+        eventType:
+          type: string
+          enum: [ElementCreated, ElementUpdated, LinkChanged, ProposalCreated, ProposalCommitted]
+        subjectId:
+          type: string
+        timestampUtc:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
