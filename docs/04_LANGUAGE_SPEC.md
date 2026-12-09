@@ -192,10 +192,11 @@ field          = identifier, ":", expression ;
    for $p in neighbors($c, "USES_PROCESSOR", out)
    return { name: $c.Name, processor: { name: $p.Name }, specs: { op: $c.Op, hdd: $c.Hdd } }
    ```
-7. **Агрегаты:**
+7. **Агрегаты по заполненным оценкам**
    ```text
    for $dep in elements("Department")
    for $s in descendants($dep, "Student")
+   where $s.Rating != null
    return { total: count($s), best: max($s.Rating), averageRating: sum($s.Rating) div count($s.Rating) }
    ```
 8. **Подстрока:**
