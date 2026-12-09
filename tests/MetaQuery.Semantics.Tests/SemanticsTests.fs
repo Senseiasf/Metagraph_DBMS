@@ -67,6 +67,57 @@ module SemanticsTests =
         |> assertDiagnostic expectedCode (Some expectedSpan)
 
     [<Fact>]
+    let ElementAlias_CanBeUsedAsANavigationOrigin () =
+        let alias = VariableName "a"
+        let child = VariableName "c"
+        let reference = Variable(student, span 2 11 13)
+        let childSource = Step(alias, Axis.Children, None, span 3 11 23)
+
+        let query =
+            { studentsCourse with
+                Clauses =
+                    [
+                        firstClause
+                        LetClause(alias, reference, span 2 1 13)
+                        ForClause(child, childSource, span 3 1 23)
+                    ]
+                Where = None
+            }
+
+        let validated = validate query
+        Assert.Equal<VariableKind>(VariableKind.ElementVar, validated.VariableKinds[alias])
+
+        Assert.Equal<LogicalPlan>(
+            [
+                PlanOperator.Source(student, studentType)
+                PlanOperator.Compute(alias, reference)
+                PlanOperator.Expand(child, alias, Axis.Children, None)
+                PlanOperator.Project projection
+            ],
+            Planner.plan validated
+        )
+
+    [<Fact>]
+    let ReturningAnElementThroughAliases_ReportsTheReturnedVariable () =
+        let firstAlias = VariableName "a"
+        let secondAlias = VariableName "b"
+        let returnSpan = span 4 8 10
+
+        let query =
+            { studentsCourse with
+                Clauses =
+                    [
+                        firstClause
+                        LetClause(firstAlias, Variable(student, span 2 11 13), span 2 1 13)
+                        LetClause(secondAlias, Variable(firstAlias, span 3 11 13), span 3 1 13)
+                    ]
+                Where = None
+                Return = ValueProjection(Variable(secondAlias, returnSpan)), span 4 1 10
+            }
+
+        expectDiagnostic DiagnosticCodes.MQ309 returnSpan query
+
+    [<Fact>]
     let StudentsCourse_ValidatesAndPlansSourceFilterAndProject () =
         let validated = validate studentsCourse
 

@@ -198,7 +198,12 @@ module SemanticValidator =
             let diagnostics =
                 checkExpressionNodes symbols diagnostics (walkExpressions 1 [ expression ])
 
-            declare VariableKind.ScalarVar (symbols, diagnostics) (name, span)
+            let kind =
+                match expression with
+                | Variable(source, _) -> Symbols.tryFind source symbols |> Option.defaultValue VariableKind.ScalarVar
+                | _ -> VariableKind.ScalarVar
+
+            declare kind (symbols, diagnostics) (name, span)
 
     let private checkAggregateUsage symbols externalNames projectionNodes diagnostics =
         let collect (isAggregate, tupleReference) (expression, _, underAggregate) =
