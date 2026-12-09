@@ -100,6 +100,94 @@ module CliTests =
         Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("start").ValueKind)
         Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("end").ValueKind)
 
+    let private externalCourseQuery =
+        "declare variable $course external;\nfor $s in elements(\"Student\")\nwhere $s.Course = $course\nreturn { id: $s.Id, name: $s.Name }"
+
+    [<Fact>]
+    let ExternalCourse_WithCliParam_ReturnsTwoRows () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--query"
+                    externalCourseQuery
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "course=2"
+                ]
+
+        Assert.Equal(0, exitCode)
+        Assert.True(String.IsNullOrWhiteSpace(error), error)
+
+        let root = JsonElement.Parse(output)
+        Assert.True(root.GetProperty("ok").GetBoolean())
+        let rows = root.GetProperty("rows")
+        Assert.Equal(2, rows.GetArrayLength())
+        let firstRow = rows[0]
+        let secondRow = rows[1]
+        Assert.Equal("s-1", firstRow[0].GetString())
+        Assert.Equal("s-4", secondRow[0].GetString())
+
+    [<Fact>]
+    let ExternalCourse_MissingCliParam_ReturnsMQ307WithDeclarationSpan () =
+        let exitCode, output, error =
+            Cli.invoke [ "--query"; externalCourseQuery; "--fixture"; "examples/graph.fixture.json" ]
+
+        Assert.Equal(1, exitCode)
+        Assert.True(String.IsNullOrWhiteSpace(error), error)
+
+        let root = JsonElement.Parse(output)
+        Assert.False(root.GetProperty("ok").GetBoolean())
+        let diagnostic = root.GetProperty("diagnostics").EnumerateArray() |> Seq.exactlyOne
+        Assert.Equal("MQ307", diagnostic.GetProperty("code").GetString())
+        Assert.Equal(1, diagnostic.GetProperty("start").GetProperty("line").GetInt32())
+        Assert.Equal(1, diagnostic.GetProperty("start").GetProperty("column").GetInt32())
+        Assert.Equal(1, diagnostic.GetProperty("end").GetProperty("line").GetInt32())
+        Assert.Equal(35, diagnostic.GetProperty("end").GetProperty("column").GetInt32())
+
+    [<Fact>]
+    let ExternalCourse_WithExtraCliParam_ReturnsMQ307WithoutSpan () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--file"
+                    "examples/queries/students-course.mq"
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "extra=1"
+                ]
+
+        Assert.Equal(1, exitCode)
+        Assert.True(String.IsNullOrWhiteSpace(error), error)
+
+        let root = JsonElement.Parse(output)
+        Assert.False(root.GetProperty("ok").GetBoolean())
+        let diagnostic = root.GetProperty("diagnostics").EnumerateArray() |> Seq.exactlyOne
+        Assert.Equal("MQ307", diagnostic.GetProperty("code").GetString())
+        Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("start").ValueKind)
+        Assert.Equal(JsonValueKind.Null, diagnostic.GetProperty("end").ValueKind)
+
+    [<Fact>]
+    let ExternalCourse_WithNullCliParam_ReturnsZeroRows () =
+        let exitCode, output, error =
+            Cli.invoke
+                [
+                    "--query"
+                    externalCourseQuery
+                    "--fixture"
+                    "examples/graph.fixture.json"
+                    "--param"
+                    "course=null"
+                ]
+
+        Assert.Equal(0, exitCode)
+        Assert.True(String.IsNullOrWhiteSpace(error), error)
+
+        let root = JsonElement.Parse(output)
+        Assert.True(root.GetProperty("ok").GetBoolean())
+        Assert.Equal(0, root.GetProperty("rows").GetArrayLength())
+
     [<Fact>]
     let NonBooleanFilter_ReturnsSpanOfPredicate () =
         let query = "for $s in elements('Student')\nwhere $s.Course\nreturn { id: $s.Id }"
