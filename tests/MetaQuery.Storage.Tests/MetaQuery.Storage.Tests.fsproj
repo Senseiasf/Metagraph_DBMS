@@ -18,5 +18,7 @@
   <ItemGroup>
     <Compile Include="RepositoryContract.fs" />
     <Compile Include="InMemoryContract.fs" />
+    <Compile Include="MetagraphStub.fs" />
+    <Compile Include="MetagraphContract.fs" />
   </ItemGroup>
 </Project>

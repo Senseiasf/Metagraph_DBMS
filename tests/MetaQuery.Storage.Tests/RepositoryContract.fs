@@ -54,7 +54,9 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
             let repo = mainGraph ()
             let students = [| ElementId "s-4"; ElementId "s-1"; ElementId "s-3" |]
             let discipline = [| ElementId "d-1" |]
-            let expected = [ RelationId "r-1"; RelationId "r-3"; RelationId "r-4" ]
+
+            let expected =
+                [ for id in [ "s-1"; "s-3"; "s-4" ] -> ElementId id, ElementId "d-1" ]
 
             let! outgoing =
                 repo.GetRelations(students, Some enrollment, Direction.Outgoing, page, cancellation)
@@ -83,8 +85,18 @@ type RepositoryContract(createRepository: string -> IGraphRepository) =
                     cancellation
                 )
 
+            let relationIds = outgoing |> readItems |> List.map _.Id
+            Assert.Equal(relationIds.Length, Set.count (Set.ofList relationIds))
+
             for result in [ outgoing; incoming; any ] do
-                Assert.Equal<RelationId list>(expected, result |> readItems |> List.map _.Id)
+                let relations = readItems result
+
+                Assert.Equal<(ElementId * ElementId) list>(
+                    expected,
+                    relations |> List.map (fun link -> link.From, link.To)
+                )
+
+                Assert.Equal<RelationId list>(relationIds, relations |> List.map _.Id)
 
             Assert.Empty(readItems wrongDirection)
             Assert.Empty(readItems wrongType)
