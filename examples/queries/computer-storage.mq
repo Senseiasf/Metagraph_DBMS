@@ -1,0 +1,5 @@
+for $c in elements("Computer")
+let $mb := $c.Hdd * 1000
+where $c.Server = true and $mb >= 500000
+order by $mb descending
+return { name: $c.Name, storageMb: $mb }

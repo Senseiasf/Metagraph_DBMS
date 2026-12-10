@@ -1,0 +1,3 @@
+for $s in elements("Student")
+where $s.Course
+return { id: $s.Id }

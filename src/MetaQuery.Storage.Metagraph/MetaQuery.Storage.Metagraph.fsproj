@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>MetaQuery_Storage_Metagraph</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MetaQuery.Core/MetaQuery.Core.fsproj" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="MetagraphDto.fs" />
+    <Compile Include="MetagraphClient.fs" />
+    <Compile Include="MetagraphRepository.fs" />
+  </ItemGroup>
+</Project>

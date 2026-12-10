@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "columns": ["total", "ratings", "lowest", "highest"],
+  "rows": [[0, 0, null, null]],
+  "diagnostics": []
+}

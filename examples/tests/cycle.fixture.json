@@ -1,0 +1,38 @@
+{
+  "elements": [
+    {
+      "id": "cycle-a",
+      "type": "Node",
+      "parentId": "cycle-c",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "A"
+        }
+      }
+    },
+    {
+      "id": "cycle-b",
+      "type": "Node",
+      "parentId": "cycle-a",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "B"
+        }
+      }
+    },
+    {
+      "id": "cycle-c",
+      "type": "Node",
+      "parentId": "cycle-b",
+      "properties": {
+        "Name": {
+          "type": "string",
+          "value": "C"
+        }
+      }
+    }
+  ],
+  "relations": []
+}

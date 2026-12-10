@@ -1,0 +1,3 @@
+for $s in elements("Student")
+where "abc" < 5
+return { id: $s.Id }

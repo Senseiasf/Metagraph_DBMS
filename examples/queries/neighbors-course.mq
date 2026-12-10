@@ -1,0 +1,4 @@
+for $s in elements("Student")
+for $d in neighbors($s, "ENROLLED_IN", out)
+where $d.Code = "CS101"
+return { student: $s.Name, discipline: $d.Name }

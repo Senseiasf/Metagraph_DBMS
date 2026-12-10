@@ -1,0 +1,4 @@
+for $dep in elements("Department")
+for $s in descendants($dep, "Student")
+where $s.Rating != null
+return { total: count($s), best: max($s.Rating), averageRating: sum($s.Rating) div count($s.Rating) }

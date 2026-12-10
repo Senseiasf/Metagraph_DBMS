@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "columns": [],
+  "rows": [],
+  "diagnostics": [
+    {
+      "code": "MQ400",
+      "severity": "error",
+      "message": "Parameter must be a scalar JSON value.",
+      "start": null,
+      "end": null
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "columns": ["name", "storageMb"],
+  "rows": [
+    ["Сервер ИУ9", 2000000],
+    ["Сервер ИУ5", 1000000]
+  ],
+  "diagnostics": []
+}

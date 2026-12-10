@@ -1,0 +1,3 @@
+for $s in elements("Student")
+where $s.Course = 5
+return { total: count($s), ratings: sum($s.Rating), lowest: min($s.Rating), highest: max($s.Rating) }

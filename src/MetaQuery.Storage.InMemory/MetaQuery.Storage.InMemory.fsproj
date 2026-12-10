@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>MetaQuery_Storage_InMemory</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MetaQuery.Core/MetaQuery.Core.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="FixtureLoader.fs" />
+    <Compile Include="InMemoryRepository.fs" />
+  </ItemGroup>
+</Project>

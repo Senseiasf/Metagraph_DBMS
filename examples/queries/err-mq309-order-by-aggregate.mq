@@ -1,0 +1,3 @@
+for $s in elements("Student")
+order by $s.Name ascending
+return { total: count($s) }

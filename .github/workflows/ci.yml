@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOCS_REVISION: 906bdfdd90ab59c384ac74f0d137047103255d45
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Extract pinned OpenAPI snapshot
+        run: |
+          git fetch --no-tags --depth=1 origin "$DOCS_REVISION"
+          git show "$DOCS_REVISION:docs/api/openapi.json" > tests/MetaQuery.Api.Tests/openapi.snapshot.json
+          test -s tests/MetaQuery.Api.Tests/openapi.snapshot.json
+      - run: dotnet restore MetaQuery.sln
+      - run: dotnet build MetaQuery.sln --configuration Release --no-restore -m:1
+      - run: dotnet test MetaQuery.sln --configuration Release --no-build -m:1
+      - run: dotnet tool restore
+      - run: dotnet fantomas check src tests

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MetaQuery_Api</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v5pm-xwqc-g5wc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MetaQuery.Application/MetaQuery.Application.fsproj" />
+    <ProjectReference Include="../MetaQuery.Storage.InMemory/MetaQuery.Storage.InMemory.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Configuration.fs" />
+    <Compile Include="Examples.fs" />
+    <Compile Include="Endpoints.fs" />
+    <Compile Include="OpenApi.fs" />
+    <Compile Include="Telemetry.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+</Project>

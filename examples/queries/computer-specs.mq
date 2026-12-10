@@ -1,0 +1,3 @@
+for $c in elements("Computer")
+for $p in neighbors($c, "USES_PROCESSOR", out)
+return { name: $c.Name, processor: { name: $p.Name }, specs: { op: $c.Op, hdd: $c.Hdd } }

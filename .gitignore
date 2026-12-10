@@ -1,0 +1,31 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+*.DotSettings.user
+
+# Fable / Node
+node_modules/
+fable_modules/
+*.fs.js
+# сборка песочницы: результат npm run build, раздаётся Api
+src/MetaQuery.Api/wwwroot/
+
+# Локальная конфигурация и секреты
+*.local.json
+appsettings.*.local.json
+.env
+
+# Служебные файлы WSL и Windows
+*:Zone.Identifier
+Thumbs.db
+Desktop.ini
+
+# Артефакты тестов и покрытия
+TestResults/
+*.trx
+*.coverage
+coverage/
