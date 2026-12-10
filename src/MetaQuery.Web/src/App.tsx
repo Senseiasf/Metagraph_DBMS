@@ -4,7 +4,8 @@ import { fakeApiClient } from './api/fakeApiClient';
 import type { Diagnostic, ExampleItem, Parameters, QueryResponse } from './api/types';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { ExamplesSidebar } from './components/ExamplesSidebar';
-import { ParametersPanel } from './components/ParametersPanel';
+import { Issue } from './components/Issue';
+import { ParametersPanel, type ParametersPanelMode } from './components/ParametersPanel';
 import { QueryTiming, ResultTable } from './components/ResultTable';
 
 const QueryEditor = lazy(() => import('./components/QueryEditor'));
@@ -18,10 +19,12 @@ function parseParameters(text: string): Parameters {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Введи JSON-объект, например {"course": 2}.');
   }
-  if (Object.values(value).some(item => item !== null &&
-      typeof item !== 'string' && typeof item !== 'boolean' &&
-      !(typeof item === 'number' && Number.isFinite(item)))) {
-    throw new Error('Значения параметров должны быть строками, числами, true, false или null.');
+  const invalid = Object.entries(value).find(([, item]) => item !== null &&
+    typeof item !== 'string' && typeof item !== 'boolean' &&
+    !(typeof item === 'number' && Number.isFinite(item)));
+  if (invalid) {
+    const [name] = invalid;
+    throw new Error(`У параметра ${JSON.stringify(name)} недопустимое значение. Укажи строку, число, true, false или null.`);
   }
   return value as Parameters;
 }
@@ -29,6 +32,7 @@ function parseParameters(text: string): Parameters {
 export default function App() {
   const [query, setQuery] = useState(initialQuery);
   const [parameters, setParameters] = useState('{}');
+  const [parametersPanelMode, setParametersPanelMode] = useState<ParametersPanelMode>('collapsed');
   const [examples, setExamples] = useState<ExampleItem[]>([]);
   const [examplesVersion, setExamplesVersion] = useState(0);
   const [examplesLoading, setExamplesLoading] = useState(true);
@@ -81,6 +85,7 @@ export default function App() {
     try {
       parsed = parseParameters(parameters);
     } catch (error) {
+      setParametersPanelMode(current => current === 'collapsed' ? 'manual' : current);
       setParameterError(error instanceof SyntaxError
         ? 'Проверь синтаксис JSON в параметрах запроса.'
         : (error as Error).message);
@@ -88,6 +93,7 @@ export default function App() {
       return;
     }
 
+    if (Object.keys(parsed).length === 0) setParametersPanelMode('collapsed');
     const controller = new AbortController();
     activeRequest.current = controller;
     setRunning(true);
@@ -95,6 +101,9 @@ export default function App() {
       const response = await client.runQuery({ query, parameters: parsed }, controller.signal);
       if (controller.signal.aborted) return;
       setResult(response.result);
+      if (response.result.diagnostics.some(diagnostic => diagnostic.code === 'MQ307')) {
+        setParametersPanelMode(current => current === 'collapsed' ? 'manual' : current);
+      }
       if (response.unavailable) {
         const seconds = response.retryAfterSeconds;
         setRequestError(seconds
@@ -116,12 +125,13 @@ export default function App() {
     clearRequest();
     setQuery(example.query);
     setParameters(JSON.stringify(example.parameters, null, 2));
+    setParametersPanelMode(Object.keys(example.parameters).length > 0 ? 'fit' : 'collapsed');
   }
 
   return <>
     <header className="top"><div>
       <h1>MetaQuery</h1>
-      <p>Песочница запросов{mockMode && ' · демонстрационный режим'}</p>
+      {mockMode && <p>Демонстрационный режим</p>}
     </div></header>
     <main className="workspace">
       <ExamplesSidebar examples={examples} loading={examplesLoading} error={examplesError}
@@ -141,10 +151,11 @@ export default function App() {
               onChange={value => { clearRequest(); setQuery(value); }} onRun={runQuery} />
           </Suspense>
         </section>
-        <ParametersPanel value={parameters} error={parameterError}
+        <ParametersPanel value={parameters} error={parameterError} mode={parametersPanelMode}
+          onToggle={() => setParametersPanelMode(current => current === 'collapsed' ? 'manual' : 'collapsed')}
           onChange={value => { clearRequest(); setParameters(value); }} />
         {running && <p className="notice" role="status">Выполняем запрос…</p>}
-        {requestError && <p className="notice error" role="alert">{requestError}</p>}
+        {requestError && <Issue title="Ошибка запроса" message={requestError} announce />}
         <DiagnosticsPanel diagnostics={diagnostics} onSelect={item => setSelected({ ...item })} />
         {result?.ok && <ResultTable result={result} />}
         {result && !result.ok && <p className="notice"><QueryTiming timingsMs={result.timingsMs} />

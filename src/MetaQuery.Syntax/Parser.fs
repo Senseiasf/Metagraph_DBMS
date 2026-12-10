@@ -436,6 +436,7 @@ module Parser =
                 .>>. sourceParser
             )
             .>> rejectMultiBinding
+            .>> rejectXPath
             |>> fun ((name, source), span) -> ForClause(name, source, span)
 
         let letClause =
@@ -551,12 +552,25 @@ module Parser =
             | Failure(_, parserError, None) ->
                 let token = tokens[int parserError.Position.Index]
 
+                let syntaxError code message =
+                    let labels =
+                        ErrorMessageList.ToSortedArray parserError.Messages
+                        |> Array.choose (function
+                            | Expected label -> Some $"'{label}'"
+                            | _ -> None)
+
+                    if Array.isEmpty labels then
+                        code, message
+                    else
+                        let alternatives = String.concat " or " labels
+                        code, $"{message} Expected {alternatives}."
+
                 let code, message =
                     match token.Kind with
-                    | TokenKind.Eof -> DiagnosticCodes.MQ201, "Unexpected end of query."
+                    | TokenKind.Eof -> syntaxError DiagnosticCodes.MQ201 "Unexpected end of query."
                     | TokenKind.UnsupportedSymbol symbol -> DiagnosticCodes.MQ101, $"Unexpected character '{symbol}'."
                     | TokenKind.OutOfRangeNumber raw ->
                         DiagnosticCodes.MQ103, $"Numeric literal '{raw}' is out of range."
-                    | _ -> DiagnosticCodes.MQ200, "Unexpected token."
+                    | _ -> syntaxError DiagnosticCodes.MQ200 "Unexpected token."
 
                 Result.Error [ diagnostic code token.Span message ]

@@ -62,6 +62,11 @@ module Lexer =
         | 0 -> start
         | length -> advance (start + length)
 
+    let private diagnosticCharacter (text: string) index =
+        match Rune.TryGetRuneAt(text, index) with
+        | true, rune -> rune.ToString()
+        | false, _ -> Rune.ReplacementChar.ToString()
+
     let private isAsciiDigit (c: char) = c >= '0' && c <= '9'
 
     let private diagnostic code message span =
@@ -181,10 +186,12 @@ module Lexer =
                                 let span = makeSpan errStart { Line = endLine; Column = endColumn } (endIndex - idx)
                                 Error(diagnostic DiagnosticCodes.MQ100 "Unterminated string literal." span)
                             | _ ->
+                                let character = diagnosticCharacter text (idx + 1)
+                                let length = 1 + character.Length
                                 let errStart = { Line = line; Column = col }
-                                let errEnd = { Line = line; Column = col + 2 }
-                                let span = makeSpan errStart errEnd 2
-                                Error(diagnostic DiagnosticCodes.MQ100 $"Invalid escape sequence '\\{escaped}'." span)
+                                let errEnd = { Line = line; Column = col + length }
+                                let span = makeSpan errStart errEnd length
+                                Error(diagnostic DiagnosticCodes.MQ100 $"Invalid escape sequence '\\{character}'." span)
                     else
                         sb.Append(c) |> ignore
                         loop (idx + 1) line (col + 1)
@@ -238,7 +245,7 @@ module Lexer =
                     identifierLength Rune.IsLetter text index > 0
 
             let malformed =
-                identifierLength Rune.IsLetter text numberEnd > 0
+                identifierPartLength text numberEnd > 0
                 || (isDot numberEnd
                     && not (startsProperty (numberEnd + 1) startLine (startCol + numberEnd - startIdx + 1)))
 
@@ -392,10 +399,13 @@ module Lexer =
 
                             scan (idx + 1) line (col + 1) ({ Kind = kind; Span = span } :: acc)
                         | None ->
-                            let span =
-                                makeSpan { Line = line; Column = col } { Line = line; Column = col + 1 } 1
+                            let character = diagnosticCharacter text idx
+                            let length = character.Length
 
-                            Error [ diagnostic DiagnosticCodes.MQ101 $"Unexpected character '{c}'." span ]
+                            let span =
+                                makeSpan { Line = line; Column = col } { Line = line; Column = col + length } length
+
+                            Error [ diagnostic DiagnosticCodes.MQ101 $"Unexpected character '{character}'." span ]
 
         scan 0 1 1 []
 

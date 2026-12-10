@@ -276,6 +276,25 @@ module ParserTests =
             span
         )
 
+    [<Theory>]
+    [<InlineData("", "MQ201", 19, 19)>]
+    [<InlineData(" return 1", "MQ200", 20, 26)>]
+    let ``Syntax errors in a source call name the missing opening parenthesis`` (suffix, code, first, last) =
+        let diagnostic = expectSingleError ("for $s in elements" + suffix)
+
+        Assert.Equal(DiagnosticCode code, diagnostic.Code)
+        Assert.EndsWith("Expected '('.", diagnostic.Message)
+        assertRange 1 first last (Option.get diagnostic.Span)
+
+    [<Theory>]
+    [<InlineData("for $s in elements('Student')/item return 1", 1, 30)>]
+    [<InlineData("for $s in elements('Student')\r\nfor $x in children($s)[1] return 1", 2, 23)>]
+    let ``Rejects XPath after a source call at the first path token`` (query, line, column) =
+        let diagnostic = expectSingleError query
+
+        Assert.Equal(DiagnosticCodes.MQ202, diagnostic.Code)
+        assertRange line column (column + 1) (Option.get diagnostic.Span)
+
     [<Fact>]
     let ``Parses a full query with declarations clauses and pagination`` () =
         let query =

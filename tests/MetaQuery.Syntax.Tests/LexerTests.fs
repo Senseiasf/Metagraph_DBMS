@@ -206,6 +206,24 @@ module LexerTests =
             )
         |> ignore
 
+    [<Theory>]
+    [<InlineData("(:𐐀:) 😀", "MQ101", 8, 10)>]
+    [<InlineData("'a\\😀'", "MQ100", 3, 6)>]
+    let ``Reports the entire supplementary character in lexical errors`` (input, code, first, last) =
+        let diagnostic = expectSingleError ("\r\n" + input)
+
+        Assert.Equal(DiagnosticCode code, diagnostic.Code)
+
+        Assert.Equal(
+            Some
+                {
+                    Start = { Line = 2; Column = first }
+                    End = { Line = 2; Column = last }
+                    Length = last - first
+                },
+            diagnostic.Span
+        )
+
     [<Fact>]
     let ``Tokenizes supplementary Unicode letters with UTF-16 spans`` () =
         let tokens = expectTokens "$𐐀2 𐐀"
@@ -295,6 +313,8 @@ module LexerTests =
     [<InlineData("12.", 1, 1, 3)>]
     [<InlineData("12.3.4", 1, 1, 6)>]
     [<InlineData("12abc", 1, 1, 5)>]
+    [<InlineData("12٤", 1, 1, 3)>]
+    [<InlineData("1.2𐒠", 1, 1, 5)>]
     let ``Returns MQ103 for invalid or overflowing numeric literals``
         (input: string, line: int, col: int, length: int)
         =
