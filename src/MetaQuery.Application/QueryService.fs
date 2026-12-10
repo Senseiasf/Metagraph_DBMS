@@ -16,9 +16,22 @@ open MetaQuery.Syntax
 open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Logging.Abstractions
 
-type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogger) =
+/// Remembers the type of the exception behind `MQ900`. Its message is not kept: it may quote
+/// query text.
+type private ExecutionFailure() =
+    let mutable exceptionType = ""
+    member _.ExceptionType = exceptionType
+
+    member _.Record(error: exn) =
+        exceptionType <-
+            match error.GetType().FullName with
+            | null -> ""
+            | name -> name
+
+type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogger, ?instrumentation: Instrumentation) =
     let configuredLimits = defaultArg limits Limits.defaults
     let configuredLogger = defaultArg logger NullLogger.Instance
+    let instruments = defaultArg instrumentation (Instrumentation())
 
     let codeText (DiagnosticCode code) = code
 
@@ -195,22 +208,22 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
     let queryHash (query: string) =
         query |> Encoding.UTF8.GetBytes |> SHA256.HashData |> Convert.ToHexString
 
-    let execute (request: QueryRequestDto) (cancellationToken: CancellationToken) =
+    let execute
+        (failure: ExecutionFailure)
+        (correlationId: string)
+        (request: QueryRequestDto)
+        (cancellationToken: CancellationToken)
+        =
         task {
             let stopwatch = Stopwatch.StartNew()
-            let correlationId = Guid.NewGuid().ToString("N")
             let mutable lexParseMs = 0m
             let mutable semanticPlanMs = 0m
             let mutable executionMs = 0m
-            let mutable queryForLog = ""
 
             let errorResponse diagnostics =
                 response correlationId stopwatch lexParseMs semanticPlanMs executionMs false [||] [||] diagnostics
 
             try
-                if not (String.IsNullOrEmpty(request.Query)) then
-                    queryForLog <- request.Query
-
                 let parameters = Option.ofObj request.Parameters
                 let parameterCount = parameters |> Option.map _.Count |> Option.defaultValue 0
 
@@ -320,7 +333,9 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                     }
 
                 return errorResponse [ diagnostic ]
-            | _ ->
+            | error ->
+                failure.Record(error)
+
                 let diagnostic =
                     {
                         Code = DiagnosticCodes.MQ900
@@ -329,17 +344,100 @@ type QueryService(repository: IGraphRepository, ?limits: Limits, ?logger: ILogge
                         Span = None
                     }
 
-                configuredLogger.LogError(
-                    "MetaQuery execution failed. CorrelationId={CorrelationId} QuerySha256={QuerySha256} QueryLength={QueryLength} DiagnosticCode={DiagnosticCode} TotalMs={TotalMs}",
-                    correlationId,
-                    queryHash queryForLog,
-                    queryForLog.Length,
-                    "MQ900",
-                    decimal stopwatch.Elapsed.TotalMilliseconds
-                )
-
                 return errorResponse [ diagnostic ]
         }
 
+    let outcomeOf (response: QueryResponseDto) =
+        if response.Ok then
+            "ok", "OK"
+        else
+            let code =
+                response.Diagnostics
+                |> Array.tryHead
+                |> Option.map _.Code
+                |> Option.defaultValue "MQ900"
+
+            let outcome =
+                match DiagnosticCodes.tryClassify (DiagnosticCode code) with
+                | Some DiagnosticCategory.Storage -> "storage_error"
+                | Some DiagnosticCategory.Internal -> "internal_error"
+                | _ -> "query_error"
+
+            outcome, code
+
+    let logObservation (observation: RequestObservation) =
+        let level =
+            match observation.Outcome with
+            | "storage_error"
+            | "internal_error" -> LogLevel.Error
+            | _ -> LogLevel.Information
+
+        configuredLogger.Log(
+            level,
+            "MetaQuery request completed. CorrelationId={CorrelationId} QuerySha256={QuerySha256} QueryLength={QueryLength} Outcome={Outcome} DiagnosticCode={DiagnosticCode} ExceptionType={ExceptionType} TotalMs={TotalMs} LexParseMs={LexParseMs} SemanticPlanMs={SemanticPlanMs} ExecutionMs={ExecutionMs}",
+            observation.CorrelationId,
+            observation.QuerySha256,
+            observation.QueryLength,
+            observation.Outcome,
+            observation.DiagnosticCode,
+            observation.ExceptionType,
+            observation.TotalMs,
+            observation.LexParseMs,
+            observation.SemanticPlanMs,
+            observation.ExecutionMs
+        )
+
+    let executeCorrelated (requestedId: string) (request: QueryRequestDto) (cancellationToken: CancellationToken) =
+        task {
+            let correlationId = CorrelationId.normalize requestedId
+            let failure = ExecutionFailure()
+            let activity = instruments.StartActivity(correlationId)
+            // An empty or missing query is logged by its zero length rather than its text.
+            let queryForLog =
+                if String.IsNullOrEmpty(request.Query) then
+                    ""
+                else
+                    request.Query
+
+            try
+                let! result = execute failure correlationId request cancellationToken
+
+                let timings = result.TimingsMs
+                let outcome, code = outcomeOf result
+
+                let observation =
+                    {
+                        CorrelationId = correlationId
+                        QuerySha256 = queryHash queryForLog
+                        QueryLength = queryForLog.Length
+                        Outcome = outcome
+                        DiagnosticCode = code
+                        Rows = result.Rows.Length
+                        TotalMs = timings.TotalMs
+                        LexParseMs = timings.LexParseMs
+                        SemanticPlanMs = timings.SemanticPlanMs
+                        ExecutionMs = timings.ExecutionMs
+                        ExceptionType = failure.ExceptionType
+                    }
+
+                match activity with
+                | null -> ()
+                | started -> started.AddTag("metaquery.query_sha256", observation.QuerySha256) |> ignore
+
+                instruments.Record(observation)
+                Instrumentation.Complete(activity, observation)
+                logObservation observation
+                return result
+            finally
+                match activity with
+                | null -> ()
+                | started -> started.Dispose()
+        }
+
+    interface ICorrelatedMetaQueryEngine with
+        member _.Execute(request, correlationId, cancellationToken) =
+            executeCorrelated correlationId request cancellationToken
+
     interface IMetaQueryEngine with
-        member _.Execute(request, cancellationToken) = execute request cancellationToken
+        member _.Execute(request, cancellationToken) =
+            executeCorrelated (CorrelationId.newId ()) request cancellationToken

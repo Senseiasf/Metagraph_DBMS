@@ -7,6 +7,7 @@ open System.Text.Json
 open System.Text.Json.Serialization
 open System.Threading
 open System.Threading.Tasks
+open MetaQuery.Application
 open MetaQuery.Core
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
@@ -34,20 +35,10 @@ module Endpoints =
     let private jsonOptions =
         JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
 
+    // One rule for the header, the response and the log: a well-formed X-Request-Id is kept,
+    // anything else is replaced by a server-issued identifier.
     let private resolveCorrelationId (httpContext: HttpContext) =
-        match httpContext.Request.Headers.TryGetValue("X-Request-Id") with
-        | true, values ->
-            let candidate = values.ToString().Trim()
-
-            if
-                not (String.IsNullOrEmpty(candidate))
-                && candidate.Length <= 128
-                && not (candidate |> Seq.exists Char.IsControl)
-            then
-                candidate
-            else
-                Guid.NewGuid().ToString("N")
-        | _ -> Guid.NewGuid().ToString("N")
+        CorrelationId.normalize (httpContext.Request.Headers["X-Request-Id"].ToString())
 
     let private jsonResult (statusCode: int) (payload: 'T) =
         Results.Json(payload, jsonOptions, statusCode = Nullable statusCode)
@@ -155,7 +146,12 @@ module Endpoints =
         else
             jsonResult StatusCodes.Status422UnprocessableEntity response
 
-    let private handleQuery (httpContext: HttpContext) (engine: IMetaQueryEngine) (limits: Limits) (logger: ILogger) =
+    let private handleQuery
+        (httpContext: HttpContext)
+        (engine: ICorrelatedMetaQueryEngine)
+        (limits: Limits)
+        (logger: ILogger)
+        =
         task {
             let correlationId = resolveCorrelationId httpContext
             httpContext.Response.Headers["X-Request-Id"] <- correlationId
@@ -187,7 +183,8 @@ module Endpoints =
                                     Message = message
                                 }
                     | Ok requestDto ->
-                        let! response = engine.Execute(requestDto, httpContext.RequestAborted)
+                        let! response = engine.Execute(requestDto, correlationId, httpContext.RequestAborted)
+
                         return queryHttpResult httpContext.Response response
             with
             | :? OperationCanceledException when httpContext.RequestAborted.IsCancellationRequested ->
@@ -247,8 +244,9 @@ module Endpoints =
         endpoints
             .MapPost(
                 "/api/v1/query",
-                Func<HttpContext, IMetaQueryEngine, Limits, ILoggerFactory, Task<IResult>>(fun ctx engine limits lf ->
-                    handleQuery ctx engine limits (lf.CreateLogger("MetaQuery.Api.Endpoints")))
+                Func<HttpContext, ICorrelatedMetaQueryEngine, Limits, ILoggerFactory, Task<IResult>>
+                    (fun ctx engine limits lf ->
+                        handleQuery ctx engine limits (lf.CreateLogger("MetaQuery.Api.Endpoints")))
             )
             .WithName("executeQuery")
             .WithTags("Query")

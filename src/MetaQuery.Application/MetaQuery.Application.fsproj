@@ -13,6 +13,9 @@
     <ProjectReference Include="../MetaQuery.Storage.Metagraph/MetaQuery.Storage.Metagraph.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Correlation.fs" />
+    <Compile Include="Instrumentation.fs" />
+    <Compile Include="GraphProviders.fs" />
     <Compile Include="QueryService.fs" />
   </ItemGroup>
 </Project>

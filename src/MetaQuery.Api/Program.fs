@@ -1,66 +1,32 @@
 namespace MetaQuery.Api
 
 open System
-open System.Collections.Generic
 open System.IO
 open System.Text.Json
+open System.Threading.Tasks
 open MetaQuery.Application
 open MetaQuery.Core
 open MetaQuery.Storage.InMemory
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Hosting
 open Microsoft.AspNetCore.Http.Json
+open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Logging
-open Microsoft.OpenApi
 
 type Program() = class end
 
 module ProgramEntry =
-    let private configureOpenApi (builder: WebApplicationBuilder) =
-        builder.Services.AddOpenApi(
-            "v1",
-            fun options ->
-                options.AddDocumentTransformer(fun document _ _ ->
-                    document.Info.Title <- "MetaQuery API"
-                    document.Info.Version <- "0.1.0"
+    /// Resolves the settings when the host starts: an invalid storage setting stops the service
+    /// before it accepts traffic.
+    type private SettingsValidation(serviceProvider: IServiceProvider) =
+        interface IHostedService with
+            member _.StartAsync(_) =
+                serviceProvider.GetRequiredService<ApiOptions>() |> ignore
+                Task.CompletedTask
 
-                    document.Info.Description <-
-                        "REST API модуля MetaQuery (v0.1) для выполнения XQuery-подобных запросов к метаграфу."
-
-                    for KeyValue(_, pathItem) in document.Paths do
-                        match pathItem.Operations with
-                        | null -> ()
-                        | operations ->
-                            for KeyValue(_, operation) in operations do
-                                match operation.Responses with
-                                | null -> ()
-                                | responses ->
-                                    match responses.TryGetValue("503") with
-                                    | true, (:? OpenApiResponse as response503) ->
-                                        let headers =
-                                            match response503.Headers with
-                                            | null ->
-                                                let created = Dictionary<string, IOpenApiHeader>()
-                                                response503.Headers <- created
-                                                created :> IDictionary<string, IOpenApiHeader>
-                                            | existing -> existing
-
-                                        if not (headers.ContainsKey("Retry-After")) then
-                                            let header = OpenApiHeader()
-                                            header.Description <- "Время ожидания перед повторным запросом в секундах."
-                                            header.Required <- true
-                                            let schema = OpenApiSchema()
-                                            schema.Type <- Nullable(JsonSchemaType.Integer)
-                                            header.Schema <- schema
-                                            headers["Retry-After"] <- header
-                                    | _ -> ()
-
-                    System.Threading.Tasks.Task.CompletedTask)
-                |> ignore
-        )
-        |> ignore
+            member _.StopAsync(_) = Task.CompletedTask
 
     [<EntryPoint>]
     let main args =
@@ -73,42 +39,60 @@ module ProgramEntry =
             options.SerializerOptions.PropertyNamingPolicy <- JsonNamingPolicy.CamelCase)
         |> ignore
 
-        builder.Services.AddSingleton<ApiOptions>(fun sp ->
-            let configuration =
-                sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+        // Settings are resolved from the configuration the host has assembled, not from the one
+        // visible while services are being registered.
+        let apiOptions (services: IServiceProvider) =
+            Configuration.load
+                (services.GetRequiredService<IConfiguration>())
+                (services.GetRequiredService<IHostEnvironment>().ContentRootPath)
 
-            Configuration.load configuration builder.Environment.ContentRootPath)
+        builder.Services.AddSingleton<ApiOptions>(apiOptions) |> ignore
+
+        builder.Services.AddSingleton<Limits>(fun services -> (services.GetRequiredService<ApiOptions>()).Limits)
         |> ignore
 
-        builder.Services.AddSingleton<Limits>(fun sp -> sp.GetRequiredService<ApiOptions>().Limits)
+        builder.Services.AddSingleton<Instrumentation>(fun _ -> Instrumentation())
         |> ignore
 
-        builder.Services.AddSingleton<IGraphRepository>(fun sp ->
-            let apiOptions = sp.GetRequiredService<ApiOptions>()
+        GraphProviders.addMetagraphClient builder.Services (fun services ->
+            match (services.GetRequiredService<ApiOptions>()).Storage with
+            | Metagraph(baseUrl, requestTimeout, _) -> baseUrl, requestTimeout
+            // Never created: the fixture provider does not use the client.
+            | InMemory _ -> Uri "http://localhost/", TimeSpan.FromSeconds(1.0))
 
-            match FixtureLoader.load apiOptions.Storage.FixturePath with
-            | Ok fixture -> InMemoryGraphRepository(fixture) :> IGraphRepository
-            | Error message ->
-                raise (
-                    InvalidOperationException(
-                        $"Failed to load fixture from '{apiOptions.Storage.FixturePath}': {message}"
-                    )
-                ))
+        builder.Services.AddSingleton<IGraphRepository>(fun services ->
+            match (services.GetRequiredService<ApiOptions>()).Storage with
+            | InMemory fixturePath ->
+                match FixtureLoader.load fixturePath with
+                | Ok fixture -> InMemoryGraphRepository(fixture) :> IGraphRepository
+                | Error message ->
+                    raise (InvalidOperationException($"Failed to load fixture from '{fixturePath}': {message}"))
+            | Metagraph(_, _, revision) -> GraphProviders.metagraphRepository services revision)
         |> ignore
 
-        builder.Services.AddSingleton<IMetaQueryEngine>(fun sp ->
-            let repository = sp.GetRequiredService<IGraphRepository>()
-            let limits = sp.GetRequiredService<Limits>()
-            let logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger<QueryService>()
-            QueryService(repository, limits, logger) :> IMetaQueryEngine)
+        builder.Services.AddHostedService<SettingsValidation>() |> ignore
+
+        builder.Services.AddSingleton<QueryService>(fun services ->
+            let repository = services.GetRequiredService<IGraphRepository>()
+            let limits = services.GetRequiredService<Limits>()
+
+            let logger =
+                services.GetRequiredService<ILoggerFactory>().CreateLogger<QueryService>()
+
+            let instrumentation = services.GetRequiredService<Instrumentation>()
+            QueryService(repository, limits, logger, instrumentation))
         |> ignore
 
-        builder.Services.AddSingleton<ExampleDto array>(fun sp ->
-            let apiOptions = sp.GetRequiredService<ApiOptions>()
-            Examples.load apiOptions.ExamplesPath)
+        builder.Services.AddSingleton<ICorrelatedMetaQueryEngine>(fun services ->
+            services.GetRequiredService<QueryService>() :> ICorrelatedMetaQueryEngine)
         |> ignore
 
-        configureOpenApi builder
+        builder.Services.AddSingleton<ExampleDto array>(fun services ->
+            Examples.load (services.GetRequiredService<ApiOptions>()).ExamplesPath)
+        |> ignore
+
+        Telemetry.register builder.Services (Telemetry.otlpEndpoint builder.Configuration)
+        builder.Services.AddOpenApi("v1", OpenApiContract.configure) |> ignore
 
         let app = builder.Build()
 

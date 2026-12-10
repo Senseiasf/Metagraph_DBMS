@@ -1,0 +1,760 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MetaQuery API",
+    "version": "0.1.0",
+    "description": "REST API модуля MetaQuery (v0.1) для выполнения XQuery-подобных запросов к метаграфу, получения демонстрационных примеров и проверки готовности сервиса."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Текущий сервер MetaQuery API"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Query",
+      "description": "Выполнение запросов MetaQuery"
+    },
+    {
+      "name": "Examples",
+      "description": "Примеры запросов для веб-песочницы"
+    },
+    {
+      "name": "System",
+      "description": "Пробы доступности и спецификация OpenAPI"
+    }
+  ],
+  "paths": {
+    "/api/v1/query": {
+      "post": {
+        "tags": [
+          "Query"
+        ],
+        "operationId": "executeQuery",
+        "summary": "Выполнить запрос MetaQuery",
+        "description": "Принимает текст запроса на языке MetaQuery v0.1 и словарь типизированных внешних параметров (`declare variable $x external;`). Максимальный размер тела запроса — 65 536 байт (`MaxRequestBodyBytes`), максимальная длина запроса — 20 000 символов (`MaxQueryChars`), максимум параметров — 32 (`MaxParameters`).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequestDto"
+              },
+              "examples": {
+                "studentsByCourse": {
+                  "summary": "Выборка студентов второго курса",
+                  "value": {
+                    "query": "for $s in elements(\"Student\")\nwhere $s.Course = 2\nreturn { id: $s.Id, name: $s.Name }",
+                    "parameters": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Запрос выполнен (в том числе при 0 найденных строк).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponseDto"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Успешное выполнение запроса",
+                    "value": {
+                      "ok": true,
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000001",
+                      "columns": [
+                        "id",
+                        "name"
+                      ],
+                      "rows": [
+                        [
+                          "s-1",
+                          "Иванов"
+                        ],
+                        [
+                          "s-4",
+                          "Кузнецова"
+                        ]
+                      ],
+                      "diagnostics": [],
+                      "timingsMs": {
+                        "totalMs": 3.42,
+                        "lexParseMs": 0.85,
+                        "semanticPlanMs": 0.41,
+                        "executionMs": 2.16
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалидный JSON или нарушена схема тела запроса.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemErrorDto"
+                },
+                "examples": {
+                  "invalidJson": {
+                    "summary": "Некорректный JSON в теле запроса",
+                    "value": {
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000002",
+                      "error": "invalid_request",
+                      "message": "Request body must be valid JSON matching QueryRequestDto."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Размер тела запроса превышает допустимый лимит `MaxRequestBodyBytes` (65 536 байт).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemErrorDto"
+                },
+                "examples": {
+                  "payloadTooLarge": {
+                    "summary": "Превышен максимальный размер тела запроса",
+                    "value": {
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000003",
+                      "error": "payload_too_large",
+                      "message": "Request body exceeds MaxRequestBodyBytes limit (65536 bytes)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Лексическая (`MQ100–MQ103`), синтаксическая (`MQ200–MQ203`), семантическая (`MQ300–MQ309`) ошибка или ошибка выполнения (`MQ400–MQ406`).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponseDto"
+                },
+                "examples": {
+                  "unknownVariable": {
+                    "summary": "Семантическая ошибка MQ300 с позицией",
+                    "value": {
+                      "ok": false,
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000004",
+                      "columns": [],
+                      "rows": [],
+                      "diagnostics": [
+                        {
+                          "code": "MQ300",
+                          "severity": "error",
+                          "message": "Variable '$c' is not declared.",
+                          "start": {
+                            "line": 2,
+                            "column": 7
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 9
+                          }
+                        }
+                      ],
+                      "timingsMs": {
+                        "totalMs": 1.15,
+                        "lexParseMs": 0.72,
+                        "semanticPlanMs": 0.43,
+                        "executionMs": 0.0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Хранилище графа недоступно или превысило таймаут (`MQ500–MQ503`). Обязателен заголовок `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponseDto"
+                },
+                "examples": {
+                  "storageUnavailable": {
+                    "summary": "Хранилище недоступно (MQ500)",
+                    "value": {
+                      "ok": false,
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000005",
+                      "columns": [],
+                      "rows": [],
+                      "diagnostics": [
+                        {
+                          "code": "MQ500",
+                          "severity": "error",
+                          "message": "Graph repository is unavailable.",
+                          "start": null,
+                          "end": null
+                        }
+                      ],
+                      "timingsMs": {
+                        "totalMs": 5002.1,
+                        "lexParseMs": 0.9,
+                        "semanticPlanMs": 0.35,
+                        "executionMs": 5000.85
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя необработанная ошибка (`MQ900`). В теле возвращается только `correlationId`.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorDto"
+                },
+                "examples": {
+                  "internalError": {
+                    "summary": "Внутренняя ошибка с correlationId",
+                    "value": {
+                      "correlationId": "req-01941234-abcd-7000-8000-000000000006"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/examples": {
+      "get": {
+        "tags": [
+          "Examples"
+        ],
+        "operationId": "getExamples",
+        "summary": "Получить список примеров запросов",
+        "description": "Возвращает набор демонстрационных запросов с предзаполненными параметрами для веб-песочницы.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestIdHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Список сохранённых примеров запросов.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExampleDto"
+                  }
+                },
+                "examples": {
+                  "defaultExamples": {
+                    "summary": "Пример списка запросов",
+                    "value": [
+                      {
+                        "id": "students-course",
+                        "title": "Студенты второго курса",
+                        "query": "for $s in elements(\"Student\")\nwhere $s.Course = 2\nreturn { id: $s.Id, name: $s.Name }",
+                        "parameters": {}
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка при чтении списка примеров.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getLiveness",
+        "summary": "Проверка живости процесса",
+        "description": "Подтверждает, что HTTP-процесс MetaQuery запущен и отвечает на запросы.",
+        "responses": {
+          "200": {
+            "description": "Процесс запущен.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusDto"
+                },
+                "examples": {
+                  "live": {
+                    "value": {
+                      "status": "live"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getReadiness",
+        "summary": "Проверка готовности сервиса и хранилища",
+        "description": "Выполняет лёгкую проверку доступности `IGraphRepository`.",
+        "responses": {
+          "200": {
+            "description": "Сервис и хранилище готовы к обработке запросов.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusDto"
+                },
+                "examples": {
+                  "ready": {
+                    "value": {
+                      "status": "ready",
+                      "repository": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Хранилище недоступно.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusDto"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "status": "unavailable",
+                      "repository": "unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi/v1.json": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getOpenApiSpec",
+        "summary": "Получить спецификацию OpenAPI 3.1",
+        "description": "Возвращает машиночитаемую спецификацию MetaQuery REST API в формате OpenAPI 3.1 JSON.",
+        "responses": {
+          "200": {
+            "description": "Документ OpenAPI 3.1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "XRequestIdHeader": {
+        "name": "X-Request-Id",
+        "in": "header",
+        "required": false,
+        "description": "Необязательный клиентский идентификатор корреляции запроса.",
+        "schema": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "headers": {
+      "X-Request-Id": {
+        "description": "Идентификатор корреляции запроса (`correlationId`).",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Retry-After": {
+        "description": "Время ожидания перед повторным запросом в секундах.",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "schemas": {
+      "ScalarValue": {
+        "description": "Атомарное значение параметра или свойства (`string`, `integer`, `decimal`, `boolean`, `dateTime` в ISO 8601 или `null`).",
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ]
+      },
+      "QueryCellValue": {
+        "description": "Значение ячейки таблицы результата: атомарное значение или вложенный объект (`ObjectProjection`).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ScalarValue"
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QueryCellValue"
+            }
+          }
+        ]
+      },
+      "QueryRequestDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "Текст запроса на языке MetaQuery v0.1."
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Словарь внешних параметров, объявленных через `declare variable $x external;` (не более 32 записей).",
+            "maxProperties": 32,
+            "default": {},
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ScalarValue"
+            }
+          }
+        }
+      },
+      "PositionDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "line",
+          "column"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "Номер строки (нумерация с 1)."
+          },
+          "column": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "Номер колонки в кодовых единицах UTF-16 (нумерация с 1)."
+          }
+        }
+      },
+      "DiagnosticDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "severity",
+          "message",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^MQ[1-9][0-9]{2}$",
+            "description": "Код диагностики MetaQuery (`MQ100–MQ900`)."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "description": "Уровень серьёзности диагностики."
+          },
+          "message": {
+            "type": "string",
+            "description": "Человекочитаемое описание диагностики."
+          },
+          "start": {
+            "description": "Начальная позиция в тексте запроса или `null`, если позиция неприменима.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PositionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "description": "Конечная позиция в тексте запроса или `null`, если позиция неприменима.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PositionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TimingsDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "totalMs",
+          "lexParseMs",
+          "semanticPlanMs",
+          "executionMs"
+        ],
+        "properties": {
+          "totalMs": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "lexParseMs": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "semanticPlanMs": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "executionMs": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          }
+        }
+      },
+      "QueryResponseDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "correlationId",
+          "columns",
+          "rows",
+          "diagnostics",
+          "timingsMs"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Признак успешного выполнения запроса без диагностик уровня error."
+          },
+          "correlationId": {
+            "type": "string",
+            "description": "Идентификатор корреляции запроса."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Имена колонок результирующей таблицы."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/QueryCellValue"
+              }
+            },
+            "description": "Строки результирующей таблицы."
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticDto"
+            },
+            "description": "Список диагностических сообщений."
+          },
+          "timingsMs": {
+            "$ref": "#/components/schemas/TimingsDto"
+          }
+        }
+      },
+      "ExampleDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "query",
+          "parameters"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ScalarValue"
+            }
+          }
+        }
+      },
+      "HealthStatusDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "ready",
+              "unavailable"
+            ]
+          },
+          "repository": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "ProblemErrorDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "correlationId",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "correlationId": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "InternalErrorDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "correlationId"
+        ],
+        "properties": {
+          "correlationId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

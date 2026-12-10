@@ -22,6 +22,7 @@
     <ProjectReference Include="../../src/MetaQuery.Storage.InMemory/MetaQuery.Storage.InMemory.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../MetaQuery.Storage.Tests/MetagraphStub.fs" />
     <Compile Include="Tests.fs" />
   </ItemGroup>
 </Project>

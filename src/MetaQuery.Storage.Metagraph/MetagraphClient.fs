@@ -171,13 +171,16 @@ type MetagraphClient(http: HttpClient, requestTimeout: TimeSpan) =
 
 [<RequireQualifiedAccess>]
 module MetagraphClient =
+    /// The name of the HTTP client in the host's client factory.
+    let clientName = "MetaQuery.Metagraph"
+
     /// Registers the read-only client with two retries for transient HTTP failures.
     /// The caller's cancellation token and the request timeout cover retries and body reading.
     let addHttpClient (services: IServiceCollection) (baseAddress: Uri) (requestTimeout: TimeSpan) =
         let builder =
             services
                 .AddHttpClient(
-                    "MetaQuery.Metagraph",
+                    clientName,
                     fun http ->
                         http.BaseAddress <- baseAddress
                         http.Timeout <- Timeout.InfiniteTimeSpan
@@ -192,6 +195,35 @@ module MetagraphClient =
 
                 pipeline.AddRetry(retry) |> ignore
         )
+        |> ignore
+
+        builder
+
+    /// Registers the same client and retries, but takes the address and the request timeout
+    /// from `settings` when the first client is created. A host can thus finish its
+    /// configuration after registering its services.
+    let addHttpClientWith (services: IServiceCollection) (settings: IServiceProvider -> Uri * TimeSpan) =
+        let builder =
+            services.AddHttpClient(clientName, fun http -> http.Timeout <- Timeout.InfiniteTimeSpan)
+
+        builder.AddResilienceHandler(
+            "metagraph-read",
+            fun pipeline ->
+                let retry =
+                    HttpRetryStrategyOptions(MaxRetryAttempts = 2, Delay = TimeSpan.FromMilliseconds(100.0))
+
+                pipeline.AddRetry(retry) |> ignore
+        )
+        |> ignore
+
+        services.AddTransient<IMetagraphClient>(fun services ->
+            let baseAddress, requestTimeout = settings services
+
+            let http =
+                services.GetRequiredService<IHttpClientFactory>().CreateClient(clientName)
+
+            http.BaseAddress <- baseAddress
+            MetagraphClient(http, requestTimeout) :> IMetagraphClient)
         |> ignore
 
         builder
